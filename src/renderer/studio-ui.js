@@ -71,14 +71,16 @@ function appearanceLayer(pane,raw=state.settings.appearance){const a={...appeara
  if(a.animation==='sonar')for(let i=0;i<3;i++){const ring=el('i','chat-sonar-pulse');ring.style.setProperty('--sonar-delay',(-i*5)+'s');layer.append(ring);}
 }
 const chatExecutionOpen=new Set();
-const CHAT_PHASE_LABELS={prepare:'Preparando solicitação',context_ready:'Contexto preparado',stage_started:'Etapa do agente iniciada',resolve_client:'Localizando cliente de IA',launch_client:'Preparando sessão isolada',client_started:'Cliente iniciado',session_ready:'Sessão do modelo inicializada',request_sent:'Solicitação enviada',response_connected:'Conexão com provedor estabelecida',turn_started:'Modelo iniciou a resposta',model_wait:'Modelo processando',text_received:'Recebendo resposta',provider_finished:'Resposta recebida do provedor',inspect:'Inspecionando arquivos do projeto',inspect_done:'Inspeção concluída',read_file:'Lendo arquivo autorizado',diagnose_local:'Executando diagnóstico local',git_status:'Consultando estado Git',apply_files:'Criando arquivos no projeto',verify_files:'Verificando arquivos gravados',preview_http:'Verificando prévia HTTP local',followup:'Enviando resultados ao modelo',resume_asset:'Retomando edição com a referência recebida',repair_actions:'Corrigindo a solicitação de ação',prepare_actions:'Validando ações propostas',prepare_files:'Preparando arquivos para revisão',complete:'Execução concluída',failed:'Execução falhou',cancelled:'Execução interrompida'};
+const CHAT_PHASE_LABELS={prepare:'Preparando solicitação',context_ready:'Contexto preparado',stage_started:'Etapa do agente iniciada',resolve_client:'Localizando cliente de IA',launch_client:'Preparando sessão isolada',client_started:'Cliente iniciado',session_ready:'Sessão do modelo inicializada',request_sent:'Solicitação enviada',response_connected:'Conexão com provedor estabelecida',turn_started:'Modelo iniciou a resposta',model_wait:'Modelo processando',text_received:'Recebendo resposta',provider_finished:'Resposta recebida do provedor',inspect:'Inspecionando arquivos do projeto',inspect_done:'Inspeção concluída',read_file:'Lendo arquivo autorizado',diagnose_local:'Executando diagnóstico local',git_status:'Consultando estado Git',apply_files:'Criando arquivos no projeto',verify_files:'Verificando arquivos gravados',preview_http:'Verificando prévia HTTP local',validation_prepare:'Verificando ambiente do projeto',validation_approval:'Aguardando autorização dos scripts',validation_tests:'Executando testes do projeto',validation_build:'Compilando o projeto',validation_dependencies:'Preparando dependências do projeto',validation_start:'Iniciando aplicação',followup:'Enviando resultados ao modelo',resume_asset:'Retomando edição com a referência recebida',repair_actions:'Corrigindo a solicitação de ação',prepare_actions:'Validando ações propostas',prepare_files:'Preparando arquivos para revisão',complete:'Execução concluída',failed:'Execução falhou',cancelled:'Execução interrompida'};
 const phaseLabel=phase=>JubartI18n.text(CHAT_PHASE_LABELS[phase]||'Aguardando o modelo…');
-// Friendly current-state wording is separate from the precise event history.
-function activePhaseLabel(phase){
- const tr=JubartI18n.text;
- if(['request_sent','response_connected','turn_started','model_wait','session_ready','client_started'].includes(phase))return tr('Jubart está pensando');
- if(phase==='text_received')return tr('Jubart está respondendo');
- if(['provider_finished','inspect_done','context_ready','stage_started'].includes(phase))return tr('Jubart está processando…');
+// Only observed phases are shown, with the same small icon vocabulary.
+const CHAT_PHASE_ICONS={prepare:'file',context_ready:'layers',stage_started:'spark',resolve_client:'plug',launch_client:'terminal',client_started:'terminal',session_ready:'plug',request_sent:'chat',response_connected:'plug',turn_started:'spark',model_wait:'spark',text_received:'chat',provider_finished:'check',inspect:'folder',inspect_done:'folder',read_file:'book',diagnose_local:'terminal',git_status:'git',apply_files:'edit',verify_files:'check',preview_http:'panel',validation_prepare:'settings',validation_approval:'shield',validation_tests:'terminal',validation_build:'terminal',validation_dependencies:'layers',validation_start:'play',followup:'chat',resume_asset:'file',repair_actions:'refresh',prepare_actions:'layers',prepare_files:'file',complete:'check',failed:'close',cancelled:'close'};
+const CHAT_WAIT_PHASES=new Set(['prepare','resolve_client','launch_client','client_started','session_ready','request_sent','response_connected','turn_started','model_wait','provider_finished','context_ready','stage_started','followup']);
+function activityEventLabel(event,{active=false}={}){
+ const tr=JubartI18n.text,phase=event?.phase;
+ if(phase==='read_file'&&typeof event.path==='string')return tr('Lendo')+' '+event.path.split('/').at(-1);
+ if(active&&(!phase||CHAT_WAIT_PHASES.has(phase)))return tr('Trabalhando…');
+ if(active&&phase==='text_received')return tr('Escrevendo resposta…');
  return phaseLabel(phase);
 }
 const elapsedLabel=ms=>{const s=Math.max(0,Math.floor(ms/1000));return s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s';};
@@ -86,23 +88,81 @@ function updateExecutionClocks(){
  const now=Date.now();for(const n of document.querySelectorAll('[data-execution-since]'))n.textContent=elapsedLabel(now-Number(n.dataset.executionSince));
 }
 setInterval(updateExecutionClocks,1000);
-function streamWake(){
- const wake=append(el('div','chat-stream-wake'),append(el('span','wake-mascot'),img('assets/whale.svg')),append(el('span','wake-bubbles'),el('i'),el('i'),el('i')),el('span','wake-trail'));
- wake.setAttribute('aria-hidden','true');return wake;
+// Compact activity receipts are based on real stored actions and task
+// records, not the model's prose or raw provider events.
+function chatActivityReceipts(m){
+ const actions=(m.actions||[]).map(a=>({...a,source:'action'})),seen=new Set(actions.map(a=>a.receiptId).filter(Boolean));
+ const receipts=(state.testRuns||[]).filter(t=>t.messageId===m.id&&!seen.has(t.id)).sort((a,b)=>(Date.parse(a.createdAt)||0)-(Date.parse(b.createdAt)||0));
+ const task=m.task;if(task&&!receipts.length)actions.push({...task,source:'task',kind:task.kind||'task'});
+ for(const t of receipts)actions.push({...t,source:'task'});
+ const localSteps=new Set(['Ambiente do projeto','Iniciar aplicação','Prévia HTTP local','Servidor HTTP configurado']);
+ const validationSteps=(m.webDelivery?.steps||[]).filter(x=>localSteps.has(x.label)&&['running','complete','error','cancelled'].includes(x.state)).map(x=>({kind:'validation_step',source:'validation',label:x.label,state:x.state,output:x.detail,activityIcon:x.label==='Ambiente do projeto'?'settings':x.label==='Iniciar aplicação'?'play':'panel'}));
+ // Environment is observed before scripts; startup and HTTP verification follow.
+ actions.unshift(...validationSteps.filter(x=>x.label==='Ambiente do projeto'));actions.push(...validationSteps.filter(x=>x.label!=='Ambiente do projeto'));
+ return actions;
+}
+function activityCommand(a){
+ if(typeof a?.command!=='string')return '';
+ const value=a.command.replace(/[\r\n\u0000-\u001f\u007f]/g,' ').trim();
+ if(!value||/\b(?:bearer|password|passwd|secret|api[-_]?key|access[-_]?token|authorization)\b/i.test(value))return '';
+ return value.slice(0,420);
+}
+function activityCategory(a){
+ if(a.kind==='read_file')return 'read';
+ if(activityCommand(a)||['test','build','git','git_init','dependencies','task'].includes(a.kind))return 'command';
+ if(a.kind==='project_context')return 'context';
+ return 'other';
+}
+function chatActivityGroups(m){
+ const groups=[];
+ for(const a of chatActivityReceipts(m)){
+  if(!['complete','error','failed','cancelled'].includes(a.state))continue;
+  const status=a.state==='failed'?'error':a.state,key=activityCategory(a);if(key==='context')continue;
+  const previous=groups.at(-1);if(previous?.key===key&&previous.status===status&&key!=='other')previous.items.push(a);else groups.push({key,status,items:[a]});
+ }
+ return groups;
+}
+function chatActivityReceiptDetails(m,a){
+ const tr=JubartI18n.text;
+ const box=el('div','agent-receipt-content');
+ const command=activityCommand(a);
+ append(box,a.label?el('small','muted',tr(a.label)):null,command?el('code','agent-action-command',command):a.path?el('code','agent-action-command',a.path):null,el('pre','',a.output||tr('Aguardando saída.')),Number.isInteger(a.exitCode)?el('small','muted','Exit code: '+a.exitCode):null);
+ return box;
+}
+function chatActivityGroupRow(m,group,index){
+ const tr=JubartI18n.text,{key,status,items}=group,first=items[0],single=items.length===1;
+ const label=status==='error'?tr(key==='command'?'Comando falhou':'Atividade falhou'):status==='cancelled'?tr(key==='command'?'Comando cancelado':'Atividade cancelada'):key==='command'?tr(single?'Executou comando':'Executou comandos'):key==='read'?single&&first.path?tr('Leu')+' '+first.path.split('/').at(-1):tr('Arquivos lidos'):single?tr(first.label||'Atividade executada'):tr('Atividades executadas');
+ const d=el('details','chat-activity-receipt '+key+' activity-'+status);d.dataset.activityKind=key;d.dataset.activityState=status;
+ const title=el('span','chat-activity-receipt-label truncate',label);title.title=key==='command'&&single?activityCommand(first)||label:key==='read'&&single?first.path||label:label;
+ const summary=append(el('summary','chat-activity-line'),icon(status==='error'||status==='cancelled'?'close':first.activityIcon|| (key==='command'?'terminal':key==='read'?'book':'check')),title,!single?el('small','chat-activity-number',String(items.length)):null,icon('chevron'));
+ const body=el('div','chat-activity-receipt-body'),mount=()=>{if(!body.children.length)for(const a of items)body.append(chatActivityReceiptDetails(m,a));};
+ append(d,summary,body);rememberChatDisclosure(d,summary,m.id+':activity:'+index+':'+key);if(d.open)mount();d.addEventListener('toggle',()=>{if(d.open)mount();});return d;
+}
+function chatActivityLog(m){
+ const wrap=el('div','chat-activity-log'),groups=chatActivityGroups(m);
+ const first=Math.max(0,groups.length-5);
+ if(first){const archive=el('details','chat-activity-receipt older'),summary=append(el('summary','chat-activity-line'),icon('layers'),el('span','chat-activity-receipt-label',first+' '+JubartI18n.text('atividades anteriores')),icon('chevron')),body=el('div','chat-activity-receipt-body');groups.slice(0,first).forEach((g,i)=>body.append(chatActivityGroupRow(m,g,i)));append(archive,summary,body);rememberChatDisclosure(archive,summary,m.id+':activity:older');wrap.append(archive);}
+ groups.slice(first).forEach((group,i)=>wrap.append(chatActivityGroupRow(m,group,i+first)));
+ wrap.append(processingIndicator(m));return wrap;
 }
 function processingIndicator(m){
- const tr=JubartI18n.text,a=m.activity,events=Array.isArray(a?.events)?a.events:[],started=a?.startedAt||Date.parse(m.at),latest=events.at(-1),pending=m.pending===true;
+ const tr=JubartI18n.text,a=m.activity,events=Array.isArray(a?.events)?a.events:[],started=a?.startedAt||Date.parse(m.at),latest=events.at(-1),running=chatActivityReceipts(m).filter(x=>x.state==='running').at(-1),pending=m.pending===true||!!running;
  const details=el('details','chat-execution'+(pending?' active':''));details.dataset.executionMessage=m.id;details.open=chatExecutionOpen.has(m.id);
  const summary=el('summary','chat-execution-summary');summary.style.setProperty('--signal-phase',(-Math.floor(performance.now()))+'ms');summary.setAttribute('aria-label',tr('Detalhes da execução'));
- const mark=pending?append(el('span','ai-orbit'),img('assets/whale.svg'),el('span','ai-signal-ring')):append(el('span','chat-execution-icon'),icon(chatActionFailed(m)?'close':'check'));
  const actions=Array.isArray(m.actions)?m.actions:[],review=actions.filter(x=>x.state==='review').length,contextOnly=actions.length===1&&actions[0].kind==='project_context',executed=actions.filter(x=>x.state==='complete').length;
- const title=pending?activePhaseLabel(latest?.phase):chatActionFailed(m)?tr('Execução não concluída'):review?tr('Ações aguardando autorização'):contextOnly?tr('Contexto do projeto consultado'):executed?tr('Atividades executadas'):tr('Atividade da resposta'),duration=el('small','chat-execution-time',elapsedLabel((pending?Date.now():Date.parse(m.finishedAt)||latest?.at||Date.now())-started));if(pending)duration.dataset.executionSince=String(started);
- const signal=pending?append(el('span','chat-thinking-dots'),el('i'),el('i'),el('i')):null;if(signal)signal.setAttribute('aria-hidden','true');
- append(summary,mark,el('span','chat-execution-label',title),signal,review?el('span','chat-execution-review',String(review)):actions.length>1?el('span','chat-execution-count',String(actions.length)):null,el('span','spacer'),duration,icon('chevron'));
+ const commandActions=actions.filter(x=>x.state==='complete'&&['git','test','build','diagnose','git_init'].includes(x.kind)&&x.command),readActions=actions.filter(x=>x.state==='complete'&&x.kind==='read_file');
+ const completedIcon=chatActionFailed(m)?'close':review?'shield':commandActions.length?'terminal':readActions.length?'book':contextOnly?'layers':executed?'check':'chat';
+ const mark=running?append(el('span','chat-execution-icon phase-active'),icon(running.activityIcon||(activityCategory(running)==='read'?'book':'terminal'))):pending&&(!latest?.phase||CHAT_WAIT_PHASES.has(latest.phase)||latest.phase==='text_received')?el('span','chat-execution-spinner'):append(el('span','chat-execution-icon'+(pending?' phase-active':'')),icon(pending?CHAT_PHASE_ICONS[latest?.phase]||'spark':completedIcon));
+ mark.setAttribute('aria-hidden','true');
+ const command=activityCommand(running),runningLabel=running?(running.source==='validation'?activityEventLabel(latest,{active:true}):command?tr('Executando')+' '+command:running.kind==='read_file'&&running.path?tr('Lendo')+' '+running.path.split('/').at(-1):tr(running.label||'Executando ação…')):null;
+ const title=runningLabel|| (pending?activityEventLabel(latest,{active:true}):chatActionFailed(m)?tr('Execução não concluída'):review?tr('Ações aguardando autorização'):contextOnly?tr('Contexto do projeto consultado'):commandActions.length===executed&&executed?tr('Comandos executados'):readActions.length===executed&&executed?tr('Arquivos lidos'):executed?tr('Atividades executadas'):tr('Atividade da resposta')),duration=el('small','chat-execution-time',elapsedLabel((pending?Date.now():Date.parse(m.finishedAt)||latest?.at||Date.now())-started));if(pending)duration.dataset.executionSince=String(started);
+ const groupCount=chatActivityGroups(m).length,displayTitle=!pending&&!review&&!chatActionFailed(m)&&groupCount?tr('Detalhes da execução'):title;
+ const label=el('span','chat-execution-label truncate',displayTitle);label.title=command||latest?.path||title;
+ append(summary,mark,label,review?el('span','chat-execution-review',String(review)):actions.length>1?el('span','chat-execution-count',String(actions.length)):null,duration,icon('chevron'));
  details.append(summary);
  summary.addEventListener('click',()=>{if(details.open)chatExecutionOpen.delete(m.id);else{if(chatExecutionOpen.size>=150)chatExecutionOpen.delete(chatExecutionOpen.values().next().value);chatExecutionOpen.add(m.id);}});
- const body=el('div','chat-execution-body');if(actions.length){body.classList.add('has-actions');body.append(append(el('section','agent-action-list'),el('div','agent-action-title',tr('Ações do agente')),...actions.map(x=>agentActionCard(m,x))));}if(a?.firstTextAt!==undefined)body.append(append(el('div','chat-execution-metric'),el('span','muted',tr('Até o primeiro texto')),el('strong','',((a.firstTextAt-started)/1000).toFixed(1)+' s')));
- if(events.length){const timeline=el('ol','chat-execution-timeline');for(const event of events)timeline.append(append(el('li','chat-execution-event'),el('span','chat-execution-event-dot'),el('span','spacer',phaseLabel(event.phase)),el('time','muted',elapsedLabel(event.at-started))));body.append(timeline);}
+ const body=el('div','chat-execution-body');for(const t of chatActivityReceipts(m).filter(x=>x.source==='task'&&['running','preparing'].includes(x.state)))body.append(chatActivityReceiptDetails(m,t));if(actions.length){body.classList.add('has-actions');body.append(append(el('section','agent-action-list'),el('div','agent-action-title',tr('Ações do agente')),...actions.map(x=>agentActionCard(m,x))));}if(a?.firstTextAt!==undefined)body.append(append(el('div','chat-execution-metric'),el('span','muted',tr('Até o primeiro texto')),el('strong','',((a.firstTextAt-started)/1000).toFixed(1)+' s')));
+ if(events.length){const timeline=el('ol','chat-execution-timeline');for(const event of events)timeline.append(append(el('li','chat-execution-event'),append(el('span','chat-execution-icon'),icon(CHAT_PHASE_ICONS[event.phase]||'file')),append(el('span','spacer'),el('span','chat-event-label',activityEventLabel(event))),el('time','muted',elapsedLabel(event.at-started))));body.append(timeline);}
  if(pending){const wait=append(el('div','chat-execution-metric'),el('span','muted',tr('Desde o último evento')),el('strong','',elapsedLabel(Date.now()-(latest?.at||started))));wait.lastElementChild.dataset.executionSince=String(latest?.at||started);body.append(wait,el('p','muted',tr('O provedor pode processar sem enviar eventos durante alguns segundos. São exibidas apenas etapas observadas, não o raciocínio interno.')));}
  details.append(body);return details;
 }
@@ -135,18 +195,47 @@ const BROWSER_SCREENS=Object.freeze({
 let browserScreen='web',browserLandscape=false;
 function browserScreenSize(){const p=BROWSER_SCREENS[browserScreen];return browserLandscape?{width:p.height,height:p.width}:p;}
 function browserScreenDimensions(host){if(!host)return;const display=$('#browser-screen-dimensions');if(!display)return;const r=host.getBoundingClientRect(),w=Math.floor(r.width),h=Math.floor(r.height),target=browserScreenSize(),fitted=browserScreen!=='web'&&(w<target.width||h<target.height);display.textContent=w+' × '+h+' px'+(fitted?' · '+JubartI18n.text('Ajustado à janela'):'');display.title=browserScreen==='web'?JubartI18n.text('Dimensões atuais da página'):target.width+' × '+target.height+' px · '+JubartI18n.text('Tamanho de referência');}
+// A native WebContentsView is composited above the renderer, irrespective
+// of DOM z-index or Chromium's top layer. Temporarily yield the view to UI
+// pickers and popovers; setVisible(false) preserves the page and its history.
+let nativePreviewOverlayState=false,nativePreviewOverlayTimer=0;
+function nativePreviewActive(){return page==='workspace'&&mode==='browser'&&browserOpened||page==='mobile'&&mobilePlatform==='preview'&&state.mobilePreview?.loaded&&!state.mobilePreview?.floating;}
+function nativePreviewOverlayOpen(){
+ if(modalRoot.children.length||confirmationVisible()||$('.header-language-picker[open]')||$('#chat-conversation-offcanvas'))return true;
+ try{if(document.querySelector('select:open'))return true;}catch{}
+ try{if(document.querySelector('[popover]:popover-open'))return true;}catch{}
+ return false;
+}
+function watchNativePreviewOverlays(){
+ if(!nativePreviewActive()){if(nativePreviewOverlayTimer)clearTimeout(nativePreviewOverlayTimer);nativePreviewOverlayTimer=0;return;}
+ if(nativePreviewOverlayTimer)return;
+ nativePreviewOverlayTimer=setTimeout(()=>{nativePreviewOverlayTimer=0;if(!nativePreviewActive())return;const open=nativePreviewOverlayOpen();if(open!==nativePreviewOverlayState)syncBrowserBounds();else watchNativePreviewOverlays();},45);
+}
+function refreshNativePreviewOverlay(){if(nativePreviewActive()&&nativePreviewOverlayState!==nativePreviewOverlayOpen())syncBrowserBounds();}
+for(const event of ['change','toggle','focusin','focusout','keyup'])document.addEventListener(event,()=>{if(nativePreviewActive())setTimeout(refreshNativePreviewOverlay,0);},true);
+window.addEventListener('focus',refreshNativePreviewOverlay);
 function syncBrowserBounds(){
- const visible=!modalRoot.children.length&&!confirmationVisible(),normal=visible&&page==='workspace'&&mode==='browser'&&browserOpened,host=normal?$('#browser-host'):null;
+ nativePreviewOverlayState=nativePreviewOverlayOpen();watchNativePreviewOverlays();
+ const visible=!nativePreviewOverlayState,normal=visible&&page==='workspace'&&mode==='browser'&&browserOpened,host=normal?$('#browser-host'):null;
  browserScreenDimensions($('#browser-host'));
- if(host){const r=host.getBoundingClientRect();void call('browser.bounds',{visible:true,x:r.x,y:r.y,width:r.width,height:r.height,screen:browserScreen}).catch(()=>{});}else void call('browser.bounds',{visible:false}).catch(()=>{});
+ if(host){const r=host.getBoundingClientRect(),stage=host.closest('.browser-stage')?.getBoundingClientRect(),x=Math.max(r.left,stage?.left??r.left),y=Math.max(r.top,stage?.top??r.top),right=Math.min(r.right,stage?.right??r.right),bottom=Math.min(r.bottom,stage?.bottom??r.bottom);void call('browser.bounds',{visible:right>x&&bottom>y,x,y,width:Math.max(0,right-x),height:Math.max(0,bottom-y),screen:browserScreen}).catch(()=>{});}else void call('browser.bounds',{visible:false}).catch(()=>{});
  const m=state.mobilePreview,embedded=visible&&page==='mobile'&&mobilePlatform==='preview'&&m?.loaded&&!m.floating,phone=embedded?$('#mobile-preview-host'):null;
  if(!phone){void call('mobile.preview.bounds',{visible:false}).catch(()=>{});return;}
  const r=phone.getBoundingClientRect(),clip=$('.page-scroll')?.getBoundingClientRect();let x=r.x,y=r.y,right=r.right,bottom=r.bottom;if(clip){x=Math.max(x,clip.left);y=Math.max(y,clip.top,$('.fixed-page-chrome')?.getBoundingClientRect().bottom||clip.top);right=Math.min(right,clip.right);bottom=Math.min(bottom,clip.bottom);}void call('mobile.preview.bounds',{visible:right-x>20&&bottom-y>20,x,y,width:right-x,height:bottom-y}).catch(()=>{});
 }
+let browserNavigation=null,browserUrlEditing=false;
+function browserHasHistory(action){return browserOpened&&browserNavigation?.projectId===(project()?.id||null)&&(action==='back'?browserNavigation.canBack:browserNavigation.canForward);}
+function syncBrowserNavigation(status){
+ if(!status||status.projectId!==(project()?.id||null)||!browserOpened)return;
+ browserNavigation=status;
+ if(status.url&&!status.loading&&!browserUrlEditing){browserURL=status.url;const field=$('.browser-url');if(field)field.value=browserURL;}
+ const back=$('#browser-back'),forward=$('#browser-forward');
+ if(back)back.disabled=!browserHasHistory('back');if(forward)forward.disabled=!browserHasHistory('forward');
+}
 function browserPane(){
  const tr=JubartI18n.text,box=el('div','studio-pane browser-workspace'),url=input(browserURL,'http://localhost:3000');url.className='browser-url';
- url.addEventListener('input',()=>browserURL=url.value);
- const navigate=async()=>{browserURL=url.value;browserOpened=true;try{render();await call('browser.open',{url:browserURL});syncBrowserBounds();}catch(e){browserOpened=false;render();throw e;}};
+ url.addEventListener('input',()=>{browserURL=url.value;browserUrlEditing=true;});
+ const navigate=async()=>{browserURL=url.value;browserUrlEditing=false;browserOpened=true;try{render();await call('browser.open',{url:browserURL,projectId:project()?.id||null});syncBrowserBounds();}catch(e){browserOpened=false;render();throw e;}};
  url.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void action(navigate)();}});
  const device=select(Object.entries(BROWSER_SCREENS).map(([value,p])=>({value,label:tr(p.label)})),browserScreen,v=>{if(!Object.hasOwn(BROWSER_SCREENS,v))return;browserURL=url.value;browserScreen=v;browserLandscape=false;render();});device.id='browser-screen';device.setAttribute('aria-label',tr('Tipo de tela'));device.title=tr('Tipo de tela');
  const rotate=iconButton('refresh',tr('Girar tela'),()=>{browserURL=url.value;browserLandscape=!browserLandscape;render();},browserScreen==='web'||browserScreen==='watch');rotate.classList.add('browser-rotate');rotate.setAttribute('aria-pressed',String(browserLandscape));
@@ -154,7 +243,9 @@ function browserPane(){
  const host=append(el('div','browser-host'),browserOpened?null:append(el('div','editor-empty browser-empty'),icon('panel'),el('h3','',tr('Preview do seu aplicativo')),el('p','',tr('Informe o endereço do servidor de desenvolvimento.'))));host.id='browser-host';
  const stage=append(el('div','browser-stage'+(browserScreen==='web'?' web':' device '+browserScreen)),host);
  if(browserScreen!=='web'){const size=browserScreenSize();host.style.setProperty('--browser-screen-width',size.width+'px');host.style.setProperty('--browser-screen-height',size.height+'px');}
- append(box,append(el('div','studio-toolbar browser-toolbar'),iconButton('chevron',tr('Voltar'),()=>call('browser.nav',{action:'back'})),iconButton('refresh',tr('Recarregar'),()=>call('browser.nav',{action:'reload'})),url,button(tr('Abrir'),navigate,{cls:'btn primary small',ico:'arrow'}),iconButton('panel',tr('Capturar navegador'),async()=>{await call('capture.browser');toast(tr('Captura salva na área de Design.'));},!browserOpened)),append(el('div','browser-info'),badge(tr('Prévia isolada'),'accent'),el('span','browser-info-description',tr('Prévia responsiva · não usa as sessões do navegador pessoal.')),append(el('div','browser-device-controls'),icon('panel'),device,rotate,dimensions)),stage);
+ const nav=async action=>{browserUrlEditing=false;await call('browser.nav',{action});};
+ const back=iconButton('arrow-left',tr('Voltar'),()=>nav('back'),!browserHasHistory('back')),forward=iconButton('arrow',tr('Avançar'),()=>nav('forward'),!browserHasHistory('forward'));back.id='browser-back';forward.id='browser-forward';
+ append(box,append(el('div','studio-toolbar browser-toolbar'),back,forward,iconButton('refresh',tr('Recarregar'),()=>nav('reload'),!browserOpened),url,button(tr('Abrir'),navigate,{cls:'btn primary small',ico:'arrow'}),iconButton('panel',tr('Capturar navegador'),async()=>{await call('capture.browser');toast(tr('Captura salva na área de Design.'));},!browserOpened),iconButton('code',tr('Inspecionar página'),()=>call('browser.inspect'),!browserOpened),iconButton('agent',tr('Diagnosticar no chat'),async()=>{openMode('chat');await sendPrompt(tr('Analise o console do navegador e tire um print da prévia do projeto.'));},!browserOpened||!thread()||isBusy())),append(el('div','browser-info'),badge(tr('Prévia isolada'),'accent'),el('span','browser-info-description',tr('Prévia responsiva · não usa as sessões do navegador pessoal.')),append(el('div','browser-device-controls'),icon('panel'),device,rotate,dimensions)),stage);
  return box;
 }
 function showSsh(existing){

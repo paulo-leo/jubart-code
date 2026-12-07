@@ -54,3 +54,18 @@
 .welcome-template p{margin:0;font-size:11px;text-align:center;line-height:1.45}
 @media(max-width:970px){.project-template-layout{grid-template-columns:minmax(0,1fr) minmax(0,.9fr)}.project-template-grid{grid-template-columns:1fr}}
 @media(max-width:680px){.project-template-layout{grid-template-columns:1fr}.project-template-grid{max-height:210px;grid-template-columns:repeat(2,minmax(0,1fr))}.project-template-detail{max-height:330px}}
+
+/* Project tabs: keep one line without horizontal scroll. */
+.project-tabs.project-tabs-adaptive{position:relative;display:flex;align-items:stretch;gap:3px;min-width:0;overflow:visible;scrollbar-width:none}
+.project-tabs-strip{display:flex;align-items:stretch;gap:3px;min-width:0;flex:1;overflow:hidden}
+.project-tabs-strip>.project-tab{flex:none;max-width:100%;min-width:0}
+.project-tabs-strip>.project-tab .button-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.project-tabs-overflow{display:flex;align-items:center;position:relative;flex:none}
+.project-tabs-overflow[hidden],.project-tabs-menu[hidden]{display:none}
+.project-tabs-more{display:flex;align-items:center;justify-content:center;gap:5px;min-height:29px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;font-size:11px;color:var(--muted)}
+.project-tabs-more:hover,.project-tabs-more[aria-expanded=true]{color:var(--accent);background:var(--accent-bg);border-color:var(--accent)}
+.project-tabs-more>.ui-icon{width:13px;height:13px;flex:none}
+.project-tabs-more[aria-expanded=true]>.ui-icon:last-child{transform:rotate(180deg)}
+.project-tabs-menu{position:absolute;top:calc(100% + 5px);right:0;z-index:35;display:grid;gap:3px;min-width:185px;max-width:calc(100vw - 30px);max-height:min(350px,45vh);overflow:auto;padding:5px;background:var(--surface);border:1px solid var(--line-hover);border-radius:8px;box-shadow:var(--shadow)}
+.project-tabs-menu>.project-tab{width:100%;justify-content:flex-start;text-align:left;min-height:30px;padding:6px 9px;border:0;border-radius:5px}
+.project-tabs-menu>.project-tab:hover{color:var(--accent);background:var(--accent-bg)}

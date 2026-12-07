@@ -64,12 +64,30 @@ function jubartWindowHeader(toolbar){
  if(version)version.title=JubartI18n.text('Versão')+' '+state.appVersion;
  brand.append(brandMark,append(el('div','jubart-header-name'),append(el('div','jubart-header-title-row'),el('strong','','Jubart Code'),version),el('small','','ENGINEERING STUDIO')));
  const identity=append(el('div','jubart-header-identity'),...(mac?[controls,brand]:[brand]));
- header.append(identity,append(el('div','jubart-header-main'),toolbar||append(el('div','topbar'),el('span','muted',JubartI18n.text('Espaço de trabalho'))),activityButton,uiSwitch(JubartI18n.text('Visão simples'),simpleViewEnabled(),setSimpleView,'header-simple-view-switch',JubartI18n.text('Alternar visão simples e completa')),headerLanguagePicker(),notificationBell(),...(mac?[]:[controls])));
+ header.append(identity,append(el('div','jubart-header-main'),toolbar||append(el('div','topbar'),el('span','muted',JubartI18n.text('Espaço de trabalho'))),notificationBell(),...(mac?[]:[controls])));
  // Native drag regions preserve system move, snap and double-click gestures;
  // controls are opted out of hit testing as draggable areas.
  header.classList.toggle('window-inactive',jubartWindowState.focused===false);const expanded=jubartWindowState.maximized||jubartWindowState.fullscreen;header.classList.toggle('window-expanded',expanded);
  const maximize=controls.querySelector('.jubart-window-maximize'),label=expanded?JubartI18n.text('Restaurar janela'):JubartI18n.text('Maximizar janela');maximize.title=label;maximize.setAttribute('aria-label',label);maximize.setAttribute('aria-pressed',String(!!expanded));maximize.querySelector('.window-control-symbol').replaceChildren(icon(expanded?'restore-window':'maximize-window'));
+ header._activityButton=activityButton;
  return header;
+}
+function appStatusFooter(header){
+ const tr=JubartI18n.text,footer=el('footer','jubart-status-footer'),left=el('div','status-footer-left'),right=el('div','status-footer-right');
+ const tools=header.querySelector('.top-actions')||el('div','top-actions');
+ const learning=iconButton('learning',shortcutTooltip(tr('Abrir Aprendizado'),'openLearning'),()=>openPage('learning'));
+ learning.classList.add('sidebar-learning-shortcut');learning.dataset.shortcut='openLearning';learning.setAttribute('aria-current',page==='learning'?'page':'false');
+ const remote=page==='workspace'&&project()?.location==='ssh';
+ const local=append(el('span','status-footer-local'),el('span','dot'),el('span','truncate',tr('Local · desktop')));local.title=tr('Local · desktop');
+ append(left,learning,remote?null:local);
+ // Move the live controls, keeping listeners, current values and disabled
+ // states intact. Git, environment and workspace mode occupy the left.
+ for(const item of [...tools.children]){
+  if(item.matches('.git-branch-chip,.segmented')||(remote&&item.matches('.badge')))left.append(item);
+  else if(page!=='workspace'&&item.matches('.badge'))item.remove();
+ }
+ append(right,tools,header._activityButton,uiSwitch(tr('Visão simples'),simpleViewEnabled(),setSimpleView,'header-simple-view-switch',tr('Alternar visão simples e completa')),headerLanguagePicker());
+ return append(footer,left,right);
 }
 
 function confirmWindowClose(){

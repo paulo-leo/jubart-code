@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('jubart',Object.freeze({
  onResize(listener){if(typeof listener!=='function')return;const h=()=>listener();ipcRenderer.on('jubart:resize',h);return ()=>ipcRenderer.removeListener('jubart:resize',h);},
  onWindowState(listener){if(typeof listener!=='function')return;const h=(_e,v)=>listener(v);ipcRenderer.on('jubart:window-state',h);return ()=>ipcRenderer.removeListener('jubart:window-state',h);},
  onNotificationOpen(listener){if(typeof listener!=='function')return;const h=(_e,v)=>listener(v);ipcRenderer.on('jubart:notification-open',h);return ()=>ipcRenderer.removeListener('jubart:notification-open',h);},
+ onBrowserNavigation(listener){if(typeof listener!=='function')return;const h=(_e,v)=>listener(v);ipcRenderer.on('jubart:browser-navigation',h);return ()=>ipcRenderer.removeListener('jubart:browser-navigation',h);},
  onChatProgress(listener){if(typeof listener!=='function')return;const h=(_e,v)=>listener(v);ipcRenderer.on('jubart:chat-progress',h);return ()=>ipcRenderer.removeListener('jubart:chat-progress',h);},
  onState(listener){if(typeof listener!=='function')return;const handler=(_event,state)=>listener(state);ipcRenderer.on('jubart:state',handler);return ()=>ipcRenderer.removeListener('jubart:state',handler);}
 }));

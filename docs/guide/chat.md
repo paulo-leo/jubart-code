@@ -24,3 +24,14 @@ Os modos de autorização não tornam o agente uma sessão de shell irrestrita. 
 ### Compactação manual do contexto
 
 Use **Compactar contexto**, junto ao compositor, ou digite `/compact` (`/compactar`). O curador local atualiza a memória e ativa Economia máxima apenas nesta conversa, sem usar um modelo de IA. O marcador no histórico apresenta a estimativa de redução e abre a consulta às mensagens originais. Os arquivos, recibos e mensagens permanecem intactos. A compactação vale para os próximos pedidos; aguarde a conclusão de uma execução ativa para compactar. Em Memória e economia de tokens, você pode alterar o modo ou solicitar um resumo adicional com IA.
+
+### Continuidade entre mensagens e modelos
+
+O curador local recompõe a memória a cada solicitação. Em conversas extensas, combina mensagens recentes, trechos antigos relevantes e um registro compacto de objetivos, requisitos, referências e recibos. Uma nova referência visual mantém a tarefa anterior como contexto, mas substitui a referência anterior; uma confirmação retoma somente a pendência correspondente. A memória acompanha a conversa ao trocar de provedor, sem chamar um modelo adicional para compactar. Os registros são históricos: não comprovam o estado atual de um arquivo nem concedem permissões. O histórico original não é removido. Referências históricas a imagens preservam o nome, não implicam envio automático de imagens removidas do contexto.
+
+
+## Diagramas na própria conversa
+
+Peça ao agente um fluxograma, MER, diagrama UML (incluindo sequência e atividade), processo ou modelo técnico. O orquestrador pode selecionar o especialista de design ou de dados. A resposta inclui um desenho vetorial nativo com nós, setas e rótulos; clique em um nó para consultar seus detalhes. Expanda o desenho ou exporte SVG, PNG e JSON. **Editar no design** salva uma versão no projeto para edição humana ou refinamento. Ao solicitar mudanças no diagrama, a conversa reaproveita os dados declarativos anteriores.
+
+O cliente valida o esquema, os limites e as relações entre nós. O conteúdo gerado não é executado como HTML, SVG bruto, scripts ou comandos. Diagramas inválidos não são desenhados. A exportação e o salvamento exigem a escolha explícita do usuário.

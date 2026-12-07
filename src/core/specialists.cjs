@@ -58,7 +58,7 @@ const RULES=[
  ['backend',/\b(?:backend|back-end|laravel|django|express|spring|fila\w*|worker\w*|servico de dominio)\b/,7],
  ['bug',/\b(?:bug\w*|erro\w*|error|falha\w*|defeito|crash|exception|excecao|corrig[aei]|corrija|fix|debug)\b/,6],
  ['test',/\b(?:teste\w*|test\w*|phpunit|jest|vitest|pest|prueba\w*|regressao|qa)\b/,6],
- ['design',/\b(?:design|wireframe|prototipo|layout|ux|ui|interface|uml|logo|favicon|identidade visual)\b/,6],
+ ['design',/\b(?:design|wireframe|prototipo|layout|ux|ui|interface|uml|logo|favicon|identidade visual|diagrama|fluxograma|fluxo visual|desenho tecnico)\b/,6],
  ['plan',/\b(?:arquitetura|architecture|planejamento|planificar|planeje|arquitetural)\b/,6],
  ['review',/\b(?:revisar|review|revise|revisao|revision|code review)\b/,5],
  ['docs',/\b(?:documentacao|documentation|documentacion|readme|manual de uso|guia tecnico)\b/,5],

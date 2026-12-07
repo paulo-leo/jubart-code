@@ -193,7 +193,3 @@
 .agent-settings-content .agent-rules-input{min-height:180px}
 
 /* Fixed learning shortcut remains available in simple and complete navigation. */
-.side-bottom .side-local-status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side-bottom-actions{display:flex;align-items:center;gap:7px;flex:none}
-.side-bottom-actions .sidebar-learning-shortcut{color:var(--muted);flex:none}
-.side-bottom-actions .sidebar-learning-shortcut:hover,.side-bottom-actions .sidebar-learning-shortcut[aria-current="page"]{color:var(--accent);background:var(--accent-bg)}

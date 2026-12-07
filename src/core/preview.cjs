@@ -1,14 +1,24 @@
 'use strict';
 const {WebContentsView,BrowserWindow,desktopCapturer}=require('electron');
-const {id,redact}=require('./security.cjs');
+const {id,redact}=require('./security.cjs'),{PreviewDiagnostics,localOrigin}=require('./preview-diagnostics.cjs');
 const fs=require('node:fs/promises'),path=require('node:path');
 function webURL(value){let u;try{u=new URL(value);}catch{throw Error('Informe uma URL HTTP ou HTTPS.');}if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error('Use HTTP/HTTPS sem credenciais na URL.');return u.href;}
 class Preview{
- constructor(getWindow){this.getWindow=getWindow;this.sources=new Map();}
+ constructor(getWindow,{onNavigation=()=>{}}={}){this.getWindow=getWindow;this.onNavigation=onNavigation;this.sources=new Map();this.diagnostics=new PreviewDiagnostics();this.projectId=null;}
  ensure(){if(this.view&&!this.view.webContents.isDestroyed())return this.view;const win=this.getWindow();this.viewportKey=null;this.view=new WebContentsView({webPreferences:{partition:'jubart-preview-'+id(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,webviewTag:false}});const wc=this.view.webContents,s=wc.session;
+
+ this.diagnostics.reset(null);
+ wc.on('did-start-navigation',details=>{if(details.isMainFrame&&!details.isSameDocument)this.diagnostics.reset(details.url);});
+ wc.on('did-redirect-navigation',details=>{if(details.isMainFrame&&!details.isSameDocument)this.diagnostics.reset(details.url);});
+ wc.on('did-navigate',(_e,url)=>{if(localOrigin(url)!==this.diagnostics.origin)this.diagnostics.reset(url);});
+ for(const event of ['did-navigate','did-navigate-in-page','did-start-loading','did-stop-loading'])wc.on(event,()=>this.onNavigation(this.navigationState()));
+ wc.on('console-message',details=>{try{if(details.frame!==wc.mainFrame)return;this.diagnostics.observe({frameURL:details.frame.url,source:details.sourceId,level:details.level,message:details.message,line:details.lineNumber});}catch{}});
  s.setPermissionRequestHandler((_w,_p,cb)=>cb(false));s.setPermissionCheckHandler(()=>false);s.on('will-download',e=>e.preventDefault());
  wc.setWindowOpenHandler(()=>({action:'deny'}));for(const event of ['will-navigate','will-redirect'])wc.on(event,(e,url)=>{try{webURL(typeof url==='string'?url:e.url);}catch{e.preventDefault();}});win.contentView.addChildView(this.view);this.view.setVisible(false);return this.view;}
- async open(url){const v=this.ensure();await v.webContents.loadURL(webURL(url));return v.webContents.getURL();}
+ async open(url,projectId=null){const target=webURL(url),v=this.ensure();this.projectId=projectId;this.diagnostics.reset(target);await v.webContents.loadURL(target);this.onNavigation(this.navigationState());return v.webContents.getURL();}
+ navigationState(){const wc=this.view?.webContents;if(!wc||wc.isDestroyed())return {projectId:null,url:'',canBack:false,canForward:false,loading:false};let url='';try{url=webURL(wc.getURL());}catch{}return {projectId:this.projectId,url,canBack:wc.navigationHistory.canGoBack(),canForward:wc.navigationHistory.canGoForward(),loading:wc.isLoadingMainFrame()};}
+ inspect(){const wc=this.view?.webContents;if(!wc||wc.isDestroyed()||!this.view.getVisible())throw Error('Abra uma página no navegador antes de inspecionar.');if(wc.isDevToolsOpened())wc.devToolsWebContents?.focus();else wc.openDevTools({mode:'detach',activate:true});}
+ consoleSnapshot(){const wc=this.view?.webContents;if(!wc||wc.isDestroyed()||wc.isLoadingMainFrame())throw Error('A prévia local ainda não está disponível.');return this.diagnostics.snapshot(wc.getURL());}
  bounds(raw){if(!this.view)return;if(!raw?.visible){this.view.setVisible(false);return;}const win=this.getWindow(),b=win.getContentBounds();const x=Math.max(0,Math.min(b.width,Math.floor(Number(raw.x)||0))),y=Math.max(0,Math.min(b.height,Math.floor(Number(raw.y)||0))),width=Math.max(0,Math.min(b.width-x,Math.floor(Number(raw.width)||0))),height=Math.max(0,Math.min(b.height-y,Math.floor(Number(raw.height)||0)));this.view.setBounds({x,y,width,height});this.view.setVisible(width>0&&height>0);
  // Keep Chromium's responsive viewport in sync with the native view even
  // when the platform compositor delivers a resize asynchronously.
@@ -20,7 +30,7 @@ class Preview{
  async capture(){if(!this.view||!this.view.getVisible())throw Error('Abra uma página no navegador antes de capturar.');return this.view.webContents.capturePage();}
  async listSources(){this.sources.clear();const sources=await desktopCapturer.getSources({types:['screen','window'],thumbnailSize:{width:1280,height:720}});for(const s of sources.slice(0,40))if(!s.thumbnail.isEmpty())this.sources.set(s.id,{name:s.name,image:s.thumbnail});this.sourceTime=Date.now();return [...this.sources].map(([id,s])=>({id,name:s.name}));}
  takeSource(id){const s=this.sources.get(id);if(!s||Date.now()-this.sourceTime>60000)throw Error('Selecione a origem novamente.');this.sources.clear();return s;}
- dispose(){if(this.view&&!this.view.webContents.isDestroyed()){this.getWindow()?.contentView.removeChildView(this.view);this.view.webContents.close();}this.view=null;this.viewportKey=null;this.sources.clear();}
+ dispose(){if(this.view&&!this.view.webContents.isDestroyed()){this.getWindow()?.contentView.removeChildView(this.view);this.view.webContents.close();}this.view=null;this.viewportKey=null;this.projectId=null;this.diagnostics.reset(null);this.sources.clear();}
 }
 // Render only an internally generated loopback preview, with a fresh
 // isolated browser session and no requests to other hosts.

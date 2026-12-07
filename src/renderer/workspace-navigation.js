@@ -25,11 +25,14 @@ function chatInspectorReopen(){
  b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','chat-project-inspector');return b;
 }
 window.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.defaultPrevented||!isChatFocusMode()||modalRoot.children.length||confirmationVisible()||$('.slash-menu:not([hidden])'))return;
+ if(e.key!=='Escape'||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.defaultPrevented||modalRoot.children.length||confirmationVisible()||$('.slash-menu:not([hidden])'))return;
+ if(chatSwitcherPanel?.isConnected){e.preventDefault();e.stopImmediatePropagation();closeChatSwitcher();return;}
+ if(!isChatFocusMode())return;
  e.preventDefault();e.stopImmediatePropagation();toggleChatFocus();
 },true);
 
 let conversationCatalogQuery='',conversationCatalogProject='all';
+const projectConversationQueries=new Map();
 function conversationLastActivity(t){
  // Conversation chronology comes from messages, not a later rename or
  // unrelated setting change. Empty conversations fall back to creation/update.
@@ -44,34 +47,139 @@ function newCatalogConversation(){
  const picker=select(state.projects.map(p=>({value:p.id,label:p.name})),chosen,v=>chosen=v);
  let close;close=modal(tr('Nova conversa'),append(el('div'),el('p','modal-note',tr('Escolha o projeto associado à nova conversa.')),field(tr('Projeto'),picker)),[button(tr('Cancelar'),()=>close()),button(tr('Criar conversa'),async()=>{if(!state.projects.some(p=>p.id===chosen))return;selectedProject=chosen;syncEditorAliases();close();await newThread();},{cls:'btn primary',ico:'plus'})]);
 }
-function conversationCatalogPage(){
- const tr=JubartI18n.text,p=pageWrap(tr('CONVERSAS'),tr('Suas conversas'),tr('Continue de onde parou. Seus chats estão organizados pela atividade mais recente.'),button(tr('Nova conversa'),newCatalogConversation,{cls:'btn primary',ico:'plus'}));
+function conversationCatalogPage(projectScope=null){
+ const tr=JubartI18n.text,p=projectScope?el('section','project-conversations'):pageWrap(tr('CONVERSAS'),tr('Suas conversas'),tr('Continue de onde parou. Seus chats estão organizados pela atividade mais recente.'),button(tr('Nova conversa'),newCatalogConversation,{cls:'btn primary',ico:'plus'}));
  p.classList.add('conversation-catalog');
  if(conversationCatalogProject!=='all'&&!state.projects.some(x=>x.id===conversationCatalogProject))conversationCatalogProject='all';
- const search=input(conversationCatalogQuery,tr('Pesquisar conversas…')),list=el('div','conversation-catalog-list'),count=el('small','muted conversation-catalog-count');
+ const create=projectScope?()=>newThread():newCatalogConversation,search=input(projectScope?projectConversationQueries.get(projectScope.id)||'':conversationCatalogQuery,tr('Pesquisar conversas…')),list=el('div','conversation-catalog-list'),count=el('small','muted conversation-catalog-count');
  search.id='conversation-catalog-search';search.setAttribute('aria-label',tr('Pesquisar conversas…'));search.autocomplete='off';
  const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
- const filter=select([{value:'all',label:tr('Todos os projetos')},...state.projects.map(x=>({value:x.id,label:x.name}))],conversationCatalogProject,value=>{conversationCatalogProject=value;populate();});
- filter.classList.add('conversation-catalog-project-filter');filter.setAttribute('aria-label',tr('Filtrar por projeto'));
+ const filter=projectScope?null:select([{value:'all',label:tr('Todos os projetos')},...state.projects.map(x=>({value:x.id,label:x.name}))],conversationCatalogProject,value=>{conversationCatalogProject=value;populate();});
+ if(filter){filter.classList.add('conversation-catalog-project-filter');filter.setAttribute('aria-label',tr('Filtrar por projeto'));}
  function populate(){
-  list.replaceChildren();const q=normalize(conversationCatalogQuery),projects=new Map(state.projects.map(x=>[x.id,x])),rows=sortedConversations(state.threads).filter(t=>{
-   const project=projects.get(t.projectId);return project&&(conversationCatalogProject==='all'||t.projectId===conversationCatalogProject)&&(!q||normalize(conversationTitle(t)+' '+project.name).includes(q));
+  list.replaceChildren();const q=normalize(search.value),projects=new Map(state.projects.map(x=>[x.id,x])),all=state.threads.filter(t=>!projectScope||t.projectId===projectScope.id),rows=sortedConversations(all).filter(t=>{
+   const project=projects.get(t.projectId);return project&&(projectScope||conversationCatalogProject==='all'||t.projectId===conversationCatalogProject)&&(!q||normalize(conversationTitle(t)+' '+project.name).includes(q));
   });
-  count.textContent=rows.length+' '+tr(rows.length===1?'conversa':'conversas')+(rows.length!==state.threads.length?' / '+state.threads.length:'');
-  if(!rows.length){list.append(append(el('div','product-canvas-empty'),img('assets/whale.svg'),el('h3','',tr(state.threads.length?'Nenhuma conversa encontrada.':'Sua próxima conversa começa aqui.')),el('p','muted',tr(state.threads.length?'Tente outro nome ou selecione outro projeto.':'Crie uma conversa para começar a trabalhar no seu projeto.')),!state.threads.length?button(tr('Nova conversa'),newCatalogConversation,{cls:'btn primary',ico:'plus'}):null));return;}
+  count.textContent=rows.length+' '+tr(rows.length===1?'conversa':'conversas')+(rows.length!==all.length?' / '+all.length:'');
+  if(!rows.length){list.append(append(el('div','product-canvas-empty'),img('assets/whale.svg'),el('h3','',tr(all.length?'Nenhuma conversa encontrada.':'Sua próxima conversa começa aqui.')),el('p','muted',tr(all.length?(projectScope?'Nenhuma conversa encontrada.':'Tente outro nome ou selecione outro projeto.'):'Crie uma conversa para começar a trabalhar no seu projeto.')),!all.length?button(tr('Nova conversa'),create,{cls:'btn primary',ico:'plus'}):null));return;}
   for(const t of rows){
    const project=projects.get(t.projectId),active=state.runs.find(r=>r.threadId===t.id&&['queued','running','pausing','paused'].includes(r.state)),busy=!!active||state.taskThreads?.includes(t.id),when=conversationLastActivity(t),title=conversationTitle(t)||tr('Nova conversa');
    const open=button('',()=>projectOpenThread(t.id),{cls:'conversation-catalog-open',title});open.dataset.threadId=t.id;
    const tag=append(el('span','conversation-project-tag'),el('span','truncate',project.name));const tagColor=JubartProjectAvatar.read(project.avatar).color;if(tagColor)tag.style.setProperty('--project-tag-color',tagColor);tag.title=project.name;
    const time=el('time','muted conversation-catalog-time',when?fmt(when):'—');if(when)time.dateTime=new Date(when).toISOString();
-   append(open,append(el('span','conversation-catalog-icon'),icon('chat')),append(el('div','conversation-catalog-name'),el('strong','truncate',title),append(el('div','conversation-catalog-meta'),tag,active?append(el('span','conversation-catalog-live'),el('span','dot pulse'),stateName(active.state)):null)),time,icon('chevron'));
+   append(open,append(el('span','conversation-catalog-icon'),icon('chat')),append(el('div','conversation-catalog-name'),el('strong','truncate',title),projectScope&&!busy?null:append(el('div','conversation-catalog-meta'),projectScope?null:tag,busy?append(el('span','conversation-catalog-live'),el('span','dot pulse'),stateName(active?.state||'running')):null)),time,icon('chevron'));
    const actions=append(el('div','conversation-catalog-actions'),iconButton('edit',tr('Renomear conversa'),()=>renameThread(t)),iconButton('trash',tr('Excluir conversa'),()=>deleteConversation(t),busy));list.append(append(el('div','conversation-catalog-item'),open,actions));
   }
  }
- search.addEventListener('input',()=>{conversationCatalogQuery=search.value;populate();});populate();
+ search.addEventListener('input',()=>{if(projectScope)projectConversationQueries.set(projectScope.id,search.value);else conversationCatalogQuery=search.value;populate();});populate();
  p.append(append(el('div','catalog-toolbar conversation-catalog-toolbar'),append(el('div','catalog-search'),icon('search'),search),append(el('div','conversation-catalog-tools'),filter,count)),list);
  return p;
 }
+
+// Open conversations form an independent, session-local workspace. Closing a
+// tab never deletes the conversation or stops a run in the engine.
+let chatOpenTabs=[],refreshChatSwitcher=null,chatSwitcherPanel=null,chatSwitcherProject="all";
+const chatNavigationActiveStates=new Set(['queued','running','pausing','paused']);
+function chatNavigationEntry(t){
+ const run=state.runs.find(r=>r.threadId===t.id&&chatNavigationActiveStates.has(r.state));
+ const busy=!!run||!!state.taskThreads?.includes(t.id);
+ const latest=run||state.runs.filter(r=>r.threadId===t.id).sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0))[0];
+ const stages=latest?.stages||[];
+ const stage=stages.find(s=>['running','pausing','paused','preparing'].includes(s.state))||stages.find(s=>s.state==='queued')||stages.at(-1);
+ const p=state.projects.find(p=>p.id===t.projectId);
+ return {t,p,busy,status:run?.state||(busy?'running':'idle'),stage,agent:stage?projectName(stage):wsText('Assistente'),provider:stage?.providerName||'',title:conversationTitle(t)||wsText('Nova conversa')};
+}
+function globalChatEntries(){
+ const projects=new Set(state.projects.map(p=>p.id));
+ return sortedConversations(state.threads.filter(t=>projects.has(t.projectId))).map(chatNavigationEntry).sort((a,b)=>Number(b.busy)-Number(a.busy));
+}
+function chatNavigationMeta(entry,showStatus=true){
+ const {p,agent,provider,busy,status}=entry;
+ const tag=el('span','chat-nav-project truncate',p?.name||'');
+ if(p){const color=JubartProjectAvatar.read(p.avatar).color;if(color)tag.style.setProperty('--project-tag-color',color);}
+ return append(el('span','chat-nav-meta'),tag,el('span','truncate', [agent,provider].filter(Boolean).join(' · ')),busy&&showStatus?el('span','chat-nav-state '+status,stateName(status)):null);
+}
+function chatNavigationRow(entry,choose,cls=''){
+ const {t,busy,status,stage,title}=entry,active=t.id===selectedThread&&page==='workspace'&&mode==='chat';
+ const sidebar=cls==='sidebar-agent-row',phase=-Math.floor(performance.now());
+ const b=button('',()=>choose(t.id),{cls:'chat-nav-row '+cls+(active?' selected':''),title:[title,entry.p?.name,entry.agent,entry.provider,busy?stateName(status):''].filter(Boolean).join(' · ')});
+ if(sidebar)b.style.setProperty('--sidebar-pulse-phase',phase+'ms');
+ b.dataset.threadId=t.id;b.dataset.runState=status;b.setAttribute('aria-current',String(active));
+ append(b,agentAvatar({...stage,role:stage?.role||'chat',state:busy?status:stage?.state||'idle'},{small:true,phase:sidebar?phase:0}),append(el('span','chat-nav-copy'),el('strong','truncate',title),chatNavigationMeta(entry)),busy?el('span','thread-run-dot '+status):icon('chevron'));
+ return b;
+}
+function markChatSwitcherTrigger(b){
+ b.dataset.chatSwitcher='true';b.setAttribute('aria-controls','chat-conversation-offcanvas');b.setAttribute('aria-expanded',String(!!chatSwitcherPanel?.isConnected));return b;
+}
+function syncChatSwitcherTriggers(){for(const b of document.querySelectorAll('[data-chat-switcher]'))markChatSwitcherTrigger(b);}
+function closeChatSwitcher({restoreFocus=true}={}){
+ if(!chatSwitcherPanel)return;
+ chatSwitcherPanel.remove();chatSwitcherPanel=null;refreshChatSwitcher=null;syncChatSwitcherTriggers();syncBrowserBounds();
+ if(restoreFocus)document.querySelector('[data-chat-switcher]')?.focus({preventScroll:true});
+}
+function showChatSwitcher(){
+ if(chatSwitcherPanel?.isConnected){closeChatSwitcher();return;}
+ const tr=wsText,search=input('',tr('Pesquisar conversas…')),list=el('div','chat-switcher-list'),count=el('small','muted chat-switcher-count');
+ const panel=el('aside','chat-switcher-offcanvas');panel.id='chat-conversation-offcanvas';panel.setAttribute('role','region');panel.setAttribute('aria-labelledby','chat-switcher-heading');
+ const heading=el('h2','','');heading.id='chat-switcher-heading';heading.textContent=tr('Todas as conversas');
+ search.id='chat-switcher-search';search.setAttribute('aria-label',tr('Pesquisar conversas…'));search.autocomplete='off';
+ if(!state.projects.some(p=>p.id===chatSwitcherProject))chatSwitcherProject='all';
+ let matching=[];
+ const choose=id=>{closeChatSwitcher({restoreFocus:false});projectOpenThread(id);};
+ const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const filter=select([{value:'all',label:tr('Todos os projetos')},...state.projects.map(p=>({value:p.id,label:p.name}))],chatSwitcherProject,value=>{chatSwitcherProject=value;populate();});
+ filter.classList.add('chat-switcher-project-filter');filter.setAttribute('aria-label',tr('Filtrar por projeto'));
+ function populate(){
+  const query=normalize(search.value);matching=globalChatEntries().filter(e=>(chatSwitcherProject==='all'||e.t.projectId===chatSwitcherProject)&&(!query||normalize([e.title,e.p?.name,e.agent,e.provider].join(' ')).includes(query)));
+  const focused=document.activeElement?.closest('.chat-switcher-list .chat-nav-row')?.dataset.threadId;
+  list.replaceChildren();count.textContent=matching.length+' '+tr(matching.length===1?'conversa':'conversas')+(matching.length!==state.threads.length?' / '+state.threads.length:'');
+  for(const busy of [true,false]){const group=matching.filter(e=>e.busy===busy);if(!group.length)continue;list.append(append(el('div','chat-switcher-group'),el('span','',tr(busy?'Agentes em atividade':'Conversas recentes')),el('span','sidebar-agent-count',group.length)));for(const e of group)list.append(chatNavigationRow(e,choose));}
+  if(!matching.length)list.append(el('div','side-empty',tr('Nenhuma conversa encontrada.')));
+  if(focused)[...list.querySelectorAll('.chat-nav-row')].find(b=>b.dataset.threadId===focused)?.focus({preventScroll:true});
+ }
+ search.addEventListener('input',populate);search.addEventListener('keydown',e=>{if(e.key==='Enter'&&matching.length){e.preventDefault();choose(matching[0].t.id);}});
+ append(panel,append(el('div','chat-switcher-header'),append(el('div','chat-switcher-heading'),icon('chat'),heading),iconButton('close',tr('Fechar'),()=>closeChatSwitcher())),append(el('div','chat-switcher-controls'),append(el('div','chat-switcher-search'),icon('search'),search),append(el('div','chat-switcher-filter-row'),filter,count)),list,append(el('div','chat-switcher-footer'),button(tr('Nova conversa'),()=>{closeChatSwitcher({restoreFocus:false});newCatalogConversation();},{cls:'btn primary',ico:'plus'})));
+ chatSwitcherPanel=panel;document.body.append(panel);syncChatSwitcherTriggers();syncBrowserBounds();
+ refreshChatSwitcher=()=>{if(!panel.isConnected){refreshChatSwitcher=null;return;}const position=list.scrollTop;populate();list.scrollTop=position;};
+ populate();search.focus({preventScroll:true});
+}
+function closeChatTab(id){
+ const index=chatOpenTabs.indexOf(id);chatOpenTabs=chatOpenTabs.filter(x=>x!==id);
+ if(id===selectedThread&&page==='workspace'&&mode==='chat'){
+  const next=chatOpenTabs[Math.min(index,chatOpenTabs.length-1)];
+  if(next)projectOpenThread(next);else openPage('workspace');
+ }else render();
+}
+function chatConversationDock(){
+ const tr=wsText,dock=el('div','chat-conversation-dock'),valid=new Set(state.threads.map(t=>t.id));
+ chatOpenTabs=chatOpenTabs.filter(id=>valid.has(id));if(selectedThread&&valid.has(selectedThread)&&!chatOpenTabs.includes(selectedThread))chatOpenTabs.push(selectedThread);
+ dock.classList.toggle('single-tab',chatOpenTabs.length<=1);const tabs=el('div','chat-dock-tabs');tabs.setAttribute('aria-label',tr('Conversas abertas'));tabs.setAttribute('role','group');
+ for(const id of chatOpenTabs){
+  const t=state.threads.find(x=>x.id===id);if(!t)continue;
+  const e=chatNavigationEntry(t),selected=id===selectedThread;
+  const tab=el('div','chat-dock-tab'+(selected?' selected':''));tab.dataset.threadId=id;
+  const open=button('',()=>projectOpenThread(id),{cls:'chat-dock-open',title:e.title+' · '+(e.p?.name||'')+(e.busy?' · '+stateName(e.status):'')});
+  open.setAttribute('aria-current',String(selected));append(open,append(el('span','chat-dock-copy'),el('strong','truncate',e.title)),e.busy?el('span','thread-run-dot '+e.status):null);
+  append(tab,open,iconButton('close',tr('Fechar aba da conversa')+' · '+e.title,()=>closeChatTab(id)));tabs.append(tab);
+ }
+ const switcher=markChatSwitcherTrigger(button(tr('Conversas'),showChatSwitcher,{cls:'chat-dock-switch',ico:'chat',title:tr('Trocar conversa')+' · '+tr('Todas as conversas')}));switcher.append(el('span','chat-dock-count',state.threads.length));
+ const live=globalChatEntries().filter(e=>e.busy);if(live.length){const status=live.some(e=>e.status==='running'||e.status==='pausing')?'running':live.some(e=>e.status==='queued')?'queued':'paused';const beacon=append(el('span','chat-dock-live'),el('span','thread-run-dot '+status),el('span','',live.length));beacon.title=tr('Agentes em atividade')+' · '+live.length;switcher.append(beacon);}
+ const jump=dir=>tabs.scrollBy({left:dir*Math.max(100,tabs.clientWidth*.65),behavior:'smooth'});
+ const prev=iconButton('chevron',tr('Conversas abertas'),()=>jump(-1)),next=iconButton('chevron',tr('Conversas abertas'),()=>jump(1));prev.classList.add('chat-dock-prev');next.classList.add('chat-dock-next');
+ append(dock,prev,tabs,next,iconButton('plus',tr('Nova conversa'),newCatalogConversation),switcher);
+ const syncArrows=()=>{prev.disabled=tabs.scrollLeft<=1;next.disabled=tabs.scrollLeft+tabs.clientWidth>=tabs.scrollWidth-1;};tabs.addEventListener('scroll',syncArrows);
+ requestAnimationFrame(()=>{const selected=tabs.querySelector('.selected');if(selected){if(selected.offsetLeft<tabs.scrollLeft)tabs.scrollLeft=selected.offsetLeft;else if(selected.offsetLeft+selected.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=selected.offsetLeft+selected.offsetWidth-tabs.clientWidth;}syncArrows();});
+ return dock;
+}
+function sidebarActiveChatAgents(){
+ const rows=globalChatEntries().filter(e=>e.busy);if(!rows.length)return null;
+ const section=el('section','sidebar-active-agents');
+ append(section,append(el('div','side-title sidebar-active-heading'),el('span','',wsText('Agentes em atividade')),el('span','sidebar-agent-count',rows.length),markChatSwitcherTrigger(iconButton('search',wsText('Trocar conversa'),showChatSwitcher))));
+ for(const e of rows.slice(0,4))section.append(chatNavigationRow(e,projectOpenThread,'sidebar-agent-row'));
+ if(rows.length>4)section.append(markChatSwitcherTrigger(button(wsText('Todas as conversas'),showChatSwitcher,{cls:'chat-activity-more',ico:'chevron'})));
+ return section;
+}
+
 // Recent use includes explicit navigation and actual recorded project activity.
 function projectLastActivity(p){
  const times=[p.createdAt,p.updatedAt,p.lastAccessedAt];

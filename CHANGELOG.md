@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3] — Preview
+
+- Renderiza diagramas UML, MER e fluxogramas nativos no chat, com seleção de nós, expansão, exportação SVG/PNG/JSON e edição no Design.
+- Preserva o contexto de refinamentos e retoma a conversa após a revisão de arquivos com recibos verificados.
+- Simplifica a navegação com abas compactas, painel lateral de conversas, guia Conversas por projeto, guias responsivas e barra de status inferior.
+- Melhora a rolagem durante respostas progressivas e a sinalização de agentes ativos.
+- Ajusta o reconhecimento de pedidos informais de edição visual local, mantém verificações de arquivos e melhora diagnósticos de prévia e validação de entrega.
+
 ## [0.1.2] — Preview
 
 - Substitui o cursor de streaming por uma baleia animada, com bolhas discretas e suporte a movimento reduzido.

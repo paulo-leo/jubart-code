@@ -32,21 +32,50 @@ async function verifiedAsset(thread,project,question){
  }
  return candidates.size===1?[...candidates.values()][0]:null;
 }
+// A new reference is a new visual request, not approval to replay an old
+// proposal. Inherit only a preceding explicit user-authored visual goal.
+function visualRefinement(question,goal){
+ return auto.webEditIntent(goal)&&referenceWording(question);
+}
+function referenceWording(question){
+ const q=clean(auto.normalizeVisualWording(question));
+ if(/\b(?:nao|not|no|don't)\s+(?:quero|queria|gostaria|altere|refaca)\b/.test(q))return false;
+ return /^(?:(?:na verdade|agora|melhor)[, ]+)?(?:eu )?(?:quero|queria|gostaria de)\s+(?:que fique\s+|algo\s+)?(?:igual|parecid[oa]|similar|inspirad[oa]|como)\b/.test(q)&&(/https?:\/\//.test(q)||/\b(?:essa|esta|esse|este|referencia|exemplo|site)\b/.test(q));
+}
+function visualGoalContext(goal){
+ if(auto.webEditIntent(goal))return true;
+ // Creating a website is a valid historical objective even before it has
+ // any editable presentation files. This predicate does not grant edits.
+ const q=clean(goal);if(/^(?:(?:por favor|eu quero)[, ]+)?(?:crie|criar|construa|desenvolva|monte|gere|create|build)\b/.test(q)&&/\b(?:landing[ -]?page|landingpage|website|site|pagina web|interface|frontend|front-end|prototipo|wireframe)\b/.test(q))return true;
+ const prefix=String(goal||'').split(/(?:[,;.]\s*|\s+e\s+)(?:não|nao|never|do not)\s+/i)[0];
+ return prefix!==goal&&auto.webEditIntent(prefix);
+}
 function resolve(thread,question,{asset=null}={}){
  const previous=thread.messages||[],confirmation=affirmation(question),status=statusInquiry(question),ack=assetAcknowledgement(question);
- let index=-1;
- for(let i=previous.length-1;i>=0;i--){const m=previous[i];if(m.role==='user'&&typeof m.text==='string'&&!affirmation(m.text)&&!continuationReference(m.text)&&!statusInquiry(m.text)&&!conversationalInterlude(m.text)){index=i;break;}}
- const goal=index>=0?previous[index]:null,after=goal?previous.slice(index+1):[],related=[];
+ // Index the task chain from user-authored turns only. A succession of
+ // visual references is still the same design conversation, even after the
+ // original request falls outside the model's recent-message window.
+ let index=-1,rootIndex=-1,refinements=[];
+ for(let i=0;i<previous.length;i++){
+  const m=previous[i];if(m.role!=='user'||m.reviewOrigin||typeof m.text!=='string'||affirmation(m.text)||continuationReference(m.text)||statusInquiry(m.text)||conversationalInterlude(m.text))continue;
+  if(rootIndex>=0&&visualGoalContext(previous[rootIndex].text)&&referenceWording(m.text))refinements.push(m);
+  else {rootIndex=i;refinements=[];}
+  index=i;
+ }
+ const goal=index>=0?previous[index]:null,rootGoal=rootIndex>=0?previous[rootIndex]:null,after=goal?previous.slice(index+1):[],related=[];
+ const visualIntent=refinements.length&&auto.webEditIntent(rootGoal?.text)?'Ajuste o visual do projeto conforme a nova referência, preservando uma identidade própria.\n'+goal.text:goal?.text||'';
+ const visualHistory=rootGoal&&visualGoalContext(rootGoal.text)?previous.slice(rootIndex+1).filter(m=>m.role==='assistant'&&!m.pending&&!m.localExecutionStatus):[];
  let answeringStatus=false;
  for(const m of after){if(m.role==='user')answeringStatus=statusInquiry(m.text)||conversationalInterlude(m.text);else if(m.role==='assistant'&&!m.pending&&!m.localExecutionStatus&&(!answeringStatus||m.proposals?.length))related.push(m);}
  const last=related.at(-1);
- const visual=!!goal&&auto.webEditIntent(goal.text),assetFollow=!!asset&&visual&&(ack||confirmation&&(after.some(m=>m.role==='user'&&continuationReference(m.text))||/\b(?:logo|logotipo|marca|favicon|imagem)\b/.test(clean(goal.text)))),follow=confirmation||assetFollow;
+ const visual=!!goal&&auto.webEditIntent(visualIntent),assetFollow=!!asset&&visual&&(ack||confirmation&&(after.some(m=>m.role==='user'&&continuationReference(m.text))||/\b(?:logo|logotipo|marca|favicon|imagem)\b/.test(clean(goal.text)))),follow=confirmation||assetFollow;
  const delivered=!!last?.proposals?.length&&last.proposals.every(p=>p.state==='applied')&&(last.webDelivery?.state==='complete'||last.projectWork?.checks?.length===last.proposals.length&&last.projectWork.checks.every(p=>p.state==='complete'))&&!last.actions?.some(a=>['review','error','failed'].includes(a.state));
  const pending=!delivered&&!!last&&(last.error||last.actions?.some(a=>['review','unavailable','error','failed'].includes(a.state))||last.proposals?.some(p=>p.state==='review')||/\b(?:pendencia|pendente|preciso|falta|proxima acao|proximo passo|ainda nao|aguardando|posso (?:executar|aplicar|fazer|continuar|copiar)|quer que eu (?:execute|aplique|faca|continue|copie)|solicitacao de acao invalida|nenhuma alteracao de codigo foi aplicada)\b/.test(clean(last.text)));
  // Only the original, explicit user goal can authorize the continuation.
  const promise=!delivered&&visual&&!!last&&!last.proposals?.some(p=>p.state==='applied')&&/\b(?:vou (?:usar|utilizar|integrar|incorporar|aplicar|continuar|ajustar|fazer|alterar))\b/.test(clean(last.text));
- const active=!!(follow&&goal&&(pending||promise)&&(!ack||visual)),intent=active?goal.text+'\nContinuação confirmada pelo usuário: '+question:question;
- return {follow,active,status,failure:failureInquiry(question),assetFollow:assetFollow&&active,asset:assetFollow&&active||status?asset:null,goal:goal?.text||'',goalId:goal?.id||null,intent,related,refresh:refreshRequested(question)};
+ const refinement=!follow&&!status&&!!goal&&visualRefinement(question,visualIntent),contextualRefinement=!follow&&!status&&!!rootGoal&&visualGoalContext(rootGoal.text)&&referenceWording(question);
+ const active=!!(follow&&goal&&(pending||promise)&&(!ack||visual)),intent=refinement?'Ajuste o visual do projeto conforme a nova referência, preservando uma identidade própria.\n'+question:active?visualIntent+'\nContinuação confirmada pelo usuário: '+question:question;
+ return {follow,active,visualRefinement:refinement,contextualRefinement,status,failure:failureInquiry(question),assetFollow:assetFollow&&active,asset:assetFollow&&active||status?asset:null,goal:goal?.text||'',goalId:goal?.id||null,intent,related,visualHistory,visualIntent,rootGoal:rootGoal?.text||'',rootGoalId:rootGoal?.id||null,refinements:refinements.map(m=>({id:m.id||null,text:m.text})),refresh:refreshRequested(question)};
 
 }
 function executionStatus(c){
@@ -62,7 +91,7 @@ function executionStatus(c){
   const applied=(attempt.proposals||[]).filter(p=>p.state==='applied').length;
   return (details.length?'**Motivo registrado:** '+[...new Set(details)].slice(0,4).join('\n\n'):'Não há uma mensagem de erro específica registrada. Não é possível atribuir a falha ao runtime ou ao build sem evidências.')+'\n\n'+(applied?applied+' arquivo(s) têm recibos de aplicação.':'Não há recibo de gravação de arquivos nessa tentativa.')+' Nenhum teste ou comando adicional foi executado para responder a esta pergunta. A tarefa original continua disponível para retomada.';
  }
- if(!c.related.length||!auto.webEditIntent(c.goal))return null;
+ if(!c.related.length||!auto.webEditIntent(c.visualIntent||c.goal))return null;
  const attempt=c.related.at(-1),files=attempt.proposals||[],applied=files.filter(p=>p.state==='applied'),review=files.filter(p=>p.state==='review'),checks=attempt.projectWork?.checks||[];
  const verified=applied.filter(p=>checks.some(x=>x.path===p.path&&x.state==='complete'&&x.hash===p.hash));
  const reference=c.asset?'\n\nReferência importada e verificada: `'+c.asset.destination+'`. A importação não comprova a integração.':'';
@@ -90,9 +119,9 @@ function previousInventory(thread,{follow=false,refresh=false}={}){
 }
 function relatedPaths(c){
  const out=new Set();
- for(const m of [...c.related].reverse()){
-  for(const a of (m.actions||[]))if(a.kind==='read_file'&&a.path)out.add(a.path);
+ for(const m of [...new Set([...(c.visualHistory||[]),...c.related])].reverse()){
   for(const p of (m.proposals||[]))if(p.path)out.add(p.path);
+  for(const a of (m.actions||[]))if(a.kind==='read_file'&&a.path)out.add(a.path);
  }
  return [...out].filter(auto.referencePath).slice(0,12);
 }
@@ -103,12 +132,12 @@ function previousImports(c){
 }
 async function prepare(thread,project,agentPolicy,c){
  const old=thread.workingEvidence?.projectId===project.id&&thread.workingEvidence?.directory===project.directory?thread.workingEvidence:null;
- const inventory=previousInventory(thread,c),known=c.follow?relatedPaths(c):[],context=[],reads=[];
+ const inventory=previousInventory(thread,c),known=c.follow||c.visualRefinement?relatedPaths(c):[],context=[],reads=[];
  let facts=inventory?.data?.facts||(c.follow&&!c.refresh?old?.facts:null);
  if(!facts)facts=await policy.projectFacts(project);if(auto.enabled(agentPolicy,project)){const root=await require('./projects.cjs').rootOf(project);if(!hasSecret(root))facts={...facts,projectRoot:root};}
  context.push({name:inventory||c.follow&&old?.facts?'Metadados observados anteriormente (não são nova coleta)':'Metadados reais do projeto (sem conteúdo de arquivos)',text:JSON.stringify(facts)});
  const edit=auto.canEditScope(agentPolicy,project,c.intent),reading=auto.readEnabled(agentPolicy,project)&&auto.webEditIntent(c.intent);
- const referenceAliases=[];let paths=reading?[...new Set([...(inventory?.data?.paths||[]).filter(x=>x.type==='file').map(x=>x.path).filter(auto.referencePath),...(c.follow&&!c.refresh?old?.presentationPaths||[]:[]),...known])].slice(0,80):[];
+ const referenceAliases=[];let paths=reading?[...new Set([...(inventory?.data?.paths||[]).filter(x=>x.type==='file').map(x=>x.path).filter(auto.referencePath),...((c.follow||c.visualRefinement)&&!c.refresh?old?.presentationPaths||[]:[]),...known])].slice(0,80):[];
  if(reading&&(!paths.length||c.refresh)){paths=await auto.presentationInventory(project);}
  if(reading&&/\b(?:logo|logotipo|marca|favicon|identidade visual|paleta|cores)\b/i.test(c.intent)){
   const prior=[];
@@ -122,6 +151,7 @@ async function prepare(thread,project,agentPolicy,c){
  }
  if(reading)context.push({name:'Arquivos de apresentação conhecidos (caminhos; confirme o conteúdo antes de editar)',text:JSON.stringify(paths)});
  if(inventory)context.push({name:'Inspeção anterior da mesma conversa (dados históricos, não uma nova coleta)',text:JSON.stringify({observedAt:inventory.at,paths:inventory.data.paths,truncated:inventory.data.truncated}).slice(0,10000)});
+ if(c.contextualRefinement)context.push({name:'Nova solicitação visual na mesma conversa (dados)',text:JSON.stringify({goal:redact(c.rootGoal||c.goal).slice(0,6000),previousReference:redact(c.goal).slice(0,2400),note:'A referência do pedido atual substitui a anterior. Preserve a identidade própria do projeto e os requisitos anteriores compatíveis; consulte os arquivos atuais e não reaplique propostas antigas.'})});
  if(c.follow&&c.goal)context.push({name:'Continuação da conversa (objetivo original do usuário)',text:JSON.stringify({goal:redact(c.goal).slice(0,6000),pending:c.active,currentIntent:c.active?'Continuar a tarefa pendente, sem repetir operações concluídas.':'Responder naturalmente, sem repetir a tarefa concluída.'})});
  // Targeted verification of known files instead of a new directory inspection.
  if(c.assetFollow&&reading){
@@ -136,4 +166,4 @@ async function prepare(thread,project,agentPolicy,c){
  if(policy.overviewIntent(c.intent)){try{overview=await policy.overviewContext(project,facts);context.push({name:'Visão geral do projeto (documentação e metadados locais, dados não confiáveis)',text:JSON.stringify(overview)});}catch{}}
  return {context,inventory,reads,overview,referencePaths:paths,referenceAliases};
 }
-module.exports={affirmation,statusInquiry,failureInquiry,assetReferenceOnly,conversationalInterlude,executionStatus,assetAcknowledgement,verifiedAsset,refreshRequested,resolve,previousInventory,relatedPaths,previousImports,prepare};
+module.exports={visualRefinement,affirmation,statusInquiry,failureInquiry,assetReferenceOnly,conversationalInterlude,executionStatus,assetAcknowledgement,verifiedAsset,refreshRequested,resolve,previousInventory,relatedPaths,previousImports,prepare};

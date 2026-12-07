@@ -1,7 +1,7 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,dialog,clipboard,safeStorage,nativeImage,shell,Tray,Menu,Notification,screen}=require('electron');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),{pathToFileURL}=require('node:url');
-const {Store}=require('./core/store.cjs'),projects=require('./core/projects.cjs'),providers=require('./core/providers.cjs'),mcp=require('./core/mcp.cjs'),{Engine,ROLES}=require('./core/engine.cjs'),{runTask}=require('./core/tasks.cjs'),{id,text,safeName,fail}=require('./core/security.cjs');
+const {Store}=require('./core/store.cjs'),projects=require('./core/projects.cjs'),providers=require('./core/providers.cjs'),mcp=require('./core/mcp.cjs'),{Engine,ROLES}=require('./core/engine.cjs'),{runTask}=require('./core/tasks.cjs'),{id,text,safeName,fail,redact,hasSecret}=require('./core/security.cjs');
 const {NATIVE_PLUGINS,MANUAL_CLIENTS,byKind,byManualId,manualStatus,discoverProgram}=require('./core/plugins/index.cjs');
 const {JubartPlugin,READS:JUBART_PLUGIN_READS}=require('./core/plugins/jubart/index.cjs');
 const {Teams}=require('./core/plugins/teams/index.cjs');
@@ -83,14 +83,141 @@ async function confirm(message,detail,label='Confirmar',info=false){
  return confirmations.request(win.webContents,{message:nativeText(message),detail:typeof detail==='string'?detail.split('\n').map(nativeText).join('\n'):'',label:nativeText(label),cancelLabel:nativeText('Cancelar'),info});
 }
 async function selectFolder(title){const result=await dialog.showOpenDialog(win,{title:nativeText(title),properties:['openDirectory']});return result.canceled?null:result.filePaths[0];}
-async function captureProjectPreview(p,{includeImage=false,signal,fresh=false}={}){
+async function projectPreviewOrigins(p,{fresh=false}={}){
  if(p.location==='ssh')throw Error('A captura automática é limitada à prévia local do projeto.');
- if(signal?.aborted)throw Error('Captura interrompida.');
  const configured=await projectEnvironment.read(p),validURLs=new Set();
  for(const t of store.data.threads.filter(t=>t.projectId===p.id))for(const m of t.messages){const session=webPreviews.public()[m.id];if(session&&!fresh)validURLs.add(session.url);}
  const cfg=configured.config?.server;if(cfg?.port&&configured.config?.execution==='local')validURLs.add(cfg.protocol+'://'+(cfg.host==='::1'?'[::1]':cfg.host)+':'+cfg.port+'/');
- let image;const wc=preview?.view?.webContents;
- if(wc&&!wc.isDestroyed()){try{const active=new URL(wc.getURL()),allowed=[...validURLs].some(v=>new URL(v).origin===active.origin);if(allowed&&['127.0.0.1','localhost','[::1]'].includes(active.hostname))image=await wc.capturePage(undefined,{stayHidden:true});}catch{}}
+ return new Set([...validURLs].map(v=>require('./core/preview-diagnostics.cjs').localOrigin(v)).filter(Boolean));
+}
+async function currentProjectPreview(p,{fresh=false}={}){
+ const origins=await projectPreviewOrigins(p,{fresh}),wc=preview?.view?.webContents;
+ if(preview?.projectId!==p.id||!wc||wc.isDestroyed()||wc.isLoadingMainFrame()||!origins.has(require('./core/preview-diagnostics.cjs').localOrigin(wc.getURL())))return null;
+ return wc;
+}
+// Confirm only the configured local project endpoint; no redirects, discovery
+// of other ports, script execution or claims that a new build was performed.
+async function resolveLiveProjectPreview(p,{signal}={}){
+ if(p.location==='ssh'||signal?.aborted)return null;
+ const environment=await projectEnvironment.read(p),server=environment.config?.execution==='local'?environment.config.server:null;
+ if(!server?.port)return null;
+ const url=server.protocol+'://'+(server.host==='::1'?'[::1]':server.host)+':'+server.port+'/';
+ if(!require('./core/preview-diagnostics.cjs').localOrigin(url))return null;
+ const response=await fetch(url,{method:'HEAD',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(4000),...(signal?[signal]:[])])});
+ if(!response.ok)return null;
+ return {url,status:response.status,observedAt:new Date().toISOString()};
+}
+async function startProjectRunbook(p,{signal}={}){
+  if(signal?.aborted)return null;if(projectLaunchBusy.has(p.id))throw Error('O projeto já está sendo iniciado.');
+  const current=runbookLaunches()[p.id];if(current?.state==='running')return current;
+  projectLaunchBusy.add(p.id);update();try{
+   let spec=await projectRunbook.prepare(p);let result;
+   if(spec.kind==='static'){
+    const session=await webPreviews.start('runbook-'+p.id,p,false);result={kind:'static',url:session.url,verified:true,at:session.at};
+   }else{
+    if(p.runbookTrust?.fingerprint!==spec.fingerprint){
+     if(!await confirm('Executar projeto?',p.name+'\n'+spec.root+'\n'+spec.command+'\n'+spec.manifest+':\n'+spec.detail+'\n\nA aprovação permite iniciar este script nas próximas aberturas. Alterações no manifesto ou na configuração exigem nova revisão.','Executar'))return null;
+     const checked=await projectRunbook.prepare(p);if(checked.fingerprint!==spec.fingerprint)throw Error('O guia ou script mudou durante a revisão.');spec=checked;if(signal?.aborted)return null;p.runbookTrust={fingerprint:spec.fingerprint,at:new Date().toISOString()};
+    }
+    if(signal?.aborted)return null;
+    const previous=projectLaunches.get(p.id);if(previous?.terminalId&&terminalManager.list().some(t=>t.id===previous.terminalId&&t.state==='closed'))terminalManager.close(previous.terminalId);
+    const terminal=terminalManager.open({cwd:spec.root,client:{file:spec.exe,args:spec.args,name:p.name+' · '+spec.command,projectRunbook:true},runtimeDirs:spec.dirs});
+    result={kind:'terminal',terminalId:terminal.id,url:spec.url,command:spec.command,at:new Date().toISOString()};
+   }
+   projectLaunches.set(p.id,result);p.lastAccessedAt=new Date().toISOString();await store.save();return result;
+  }finally{projectLaunchBusy.delete(p.id);update();}
+ }
+// A direct chat request may reuse the reviewed project runbook or prepare
+// a single declared build. No provider supplies shell commands or URLs.
+async function launchRequestedProjectPreview(p,{key,threadId,signal,steps,activity,update:save,validate=false}){
+ if(p.location==='ssh'||signal?.aborted)return {state:'cancelled',detail:'A execução local foi interrompida.'};
+ if(webDeliveryBusy.has(p.id)||projectLaunchBusy.has(p.id))return {state:'review',detail:'Já existe uma execução do projeto em andamento. Aguarde o resultado.'};
+ webDeliveryBusy.add(p.id);
+ const finish=(state,detail)=>({state,detail});
+ const step=async(label,state,detail='')=>{const row={label,state,detail};steps.push(row);await save();return row;};
+ const abort=()=>{if(signal?.aborted)throw Error('Validação interrompida.');};
+ try{
+  activity('validation_prepare');
+  const environment=await step('Ambiente do projeto','running','Verificando o ambiente local declarado.');
+  const env=await projectEnvironment.read(p);
+  if(env.status==='invalid'||env.config&&env.config.execution!=='local'){environment.state='error';environment.detail='O ambiente não está configurado para execução local.';await save();return finish('review','Confira o ambiente de execução definido em jubart.json. Esta prévia é local.');}
+  environment.state='complete';environment.detail=env.config?'Configuração local consultada.':'Projeto local selecionado, sem configuração de execução registrada.';await save();abort();
+  const launch=env.config?.runbook?.launch,url=projectEnvironment.url(env.config),hasRunbook=launch&&['npm','composer'].includes(launch.kind)&&url&&require('./core/preview-diagnostics.cjs').localOrigin(url);
+  async function launchRuntime(){
+   activity('validation_start');const row=await step('Iniciar aplicação','running','Script configurado no guia do projeto.');
+   const alreadyRunning=runbookLaunches()[p.id]?.state==='running';
+   const session=await startProjectRunbook(p,{signal});
+   if(!session){row.state='cancelled';await save();return finish('cancelled','Inicialização cancelada antes de executar.');}
+   row.state='complete';row.detail=session.command||'Execução iniciada.';await save();activity('preview_http');
+   const deadline=Date.now()+20000;
+   while(!signal?.aborted&&Date.now()<deadline){
+    if(runbookLaunches()[p.id]?.state!=='running')break;
+    const observed=await resolveLiveProjectPreview(p,{signal}).catch(()=>null);
+    if(observed){await step('Servidor HTTP configurado','complete','HTTP '+observed.status+' · '+observed.observedAt);return {state:'complete',url:observed.url,observedAt:observed.observedAt,detail:'A aplicação foi iniciada e o endereço respondeu à verificação HTTP.'};}
+    await new Promise(r=>setTimeout(r,400));
+   }
+   if(signal?.aborted&&!alreadyRunning&&session.terminalId&&terminalManager.list().some(t=>t.id===session.terminalId))terminalManager.close(session.terminalId);
+   return finish(signal?.aborted?'cancelled':'error','O processo foi iniciado, mas não respondeu no endereço configurado. Confira a saída no Terminal e a porta do projeto.');
+  }
+  if(!validate&&hasRunbook)return await launchRuntime();
+  const {taskInfo,taskFingerprint}=require('./core/tasks.cjs'),labels={dependencies:'Dependências npm',test:'Testes do projeto',build:'Build do projeto'},phases={dependencies:'validation_dependencies',test:'validation_tests',build:'validation_build'};
+  const plans=validate?await webDelivery.buildTasks(p):await (async()=>{try{const spec=await taskInfo(p,'build');return [{kind:'build',spec,hash:taskFingerprint(spec)}];}catch(e){return [{kind:'build',unavailable:fail(e)}];}})();
+  const runnable=plans.filter(x=>!x.unavailable),rows=new Map();
+  for(const plan of plans)rows.set(plan.kind,await step(labels[plan.kind],plan.unavailable?'skipped':'review',plan.unavailable||plan.spec.program+' '+plan.spec.args.join(' ')));
+  if(!validate&&!runnable.length)return finish('review','Não foi encontrado um build declarado nem um guia de execução com endereço local. Configure a execução do projeto em Ambiente.');
+  abort();
+  // The user's explicit request is limited to these declared task plans.
+  // An approval is scoped to their exact fingerprints, never to a shell.
+  const trusted=new Set(Array.isArray(p.validationTrust?.fingerprints)?p.validationTrust.fingerprints:[]);
+  const missing=runnable.filter(x=>!trusted.has(x.hash));
+  if(missing.length){
+   activity('validation_approval');
+   const approved=await confirm('Autorizar validação do projeto?',p.name+' · '+p.directory+'\n'+missing.map(x=>labels[x.kind]+': '+x.spec.program+' '+x.spec.args.join(' ')+'\n'+x.spec.detail).join('\n\n')+'\n\nA autorização permite repetir somente estes scripts declarados em solicitações diretas de execução/validação deste projeto. Os scripts executam código do projeto; alterações no plano exigem nova revisão. Revogue a autorização na guia Testes.','Autorizar');
+   if(!approved||signal?.aborted){for(const x of runnable)rows.get(x.kind).state='cancelled';await save();return finish('cancelled','Validação cancelada antes de executar.');}
+   for(const x of missing)trusted.add(x.hash);
+   p.validationTrust={fingerprints:[...trusted].slice(-24),at:new Date().toISOString()};await save();
+  }
+  let built=false;
+  for(const plan of runnable){
+   abort();const row=rows.get(plan.kind),receipt={id:id(),projectId:p.id,threadId,messageId:key,kind:plan.kind,state:'preparing',command:plan.spec.program+' '+plan.spec.args.join(' '),createdAt:new Date().toISOString()};
+   store.data.testRuns.unshift(receipt);store.data.testRuns=store.data.testRuns.filter((x,i)=>i<200||['running','preparing'].includes(x.state));
+   let result;
+   try{
+    result=await runTask(p,plan.kind,{expectedSpec:plan.hash,signal,confirm:async checked=>{
+     if(signal?.aborted||!trusted.has(taskFingerprint(checked)))return false;
+     activity(phases[plan.kind]);row.state='running';receipt.state='running';receipt.startedAt=new Date().toISOString();await save();return true;
+    }});
+   }catch(e){result={state:'error',output:fail(e),exitCode:null};}
+   Object.assign(receipt,result,{finishedAt:new Date().toISOString()});receipt.durationMs=receipt.startedAt?Date.parse(receipt.finishedAt)-Date.parse(receipt.startedAt):0;row.state=result.state;row.detail=(result.command||receipt.command)+'\n'+(result.output||'');await save();
+   if(result.state!=='complete'){for(const x of runnable){const later=rows.get(x.kind);if(later.state==='review'){later.state='skipped';later.detail='Etapa anterior não concluída.';}}await save();return finish(result.state,labels[plan.kind]+' '+(result.state==='cancelled'?'cancelado.':'não concluiu.')+' Confira a saída registrada.');}
+   if(plan.kind==='build')built=true;
+  }
+  abort();activity('preview_http');
+  const previewRow=await step('Prévia HTTP local','running','Verificando a publicação local.');
+  try{
+   const session=await webPreviews.start(key,p,built,{replaceGroup:threadId});previewRow.state='complete';previewRow.detail='HTTP 200 · '+session.directory+' · '+(session.assetsChecked||0)+' recurso(s) local(is) verificado(s)';await save();
+   return finish('complete',(validate?'Validações executadas: '+(runnable.length?runnable.map(x=>labels[x.kind]).join(', '):'nenhum script de testes/build disponível')+'. ':'Build concluído. ')+'Prévia HTTP local verificada.'+(validate&&plans.some(x=>x.kind==='test'&&x.unavailable)?' Não havia teste disponível; não foi considerado aprovado.':''));
+  }catch(e){
+   previewRow.state='skipped';previewRow.detail=fail(e);await save();
+   if(hasRunbook)return await launchRuntime();
+   if(validate&&!built){const observed=await resolveLiveProjectPreview(p,{signal}).catch(()=>null);if(observed){await step('Servidor HTTP configurado','complete','HTTP '+observed.status+' · '+observed.observedAt);return {state:'complete',url:observed.url,observedAt:observed.observedAt,detail:'O endereço configurado respondeu; não houve novo build.'};}}
+   previewRow.state='error';await save();return finish('error',fail(e));
+  }
+ }catch(e){const outcome=signal?.aborted?'cancelled':'error';for(const row of steps.filter(x=>x.state==='running')){row.state=outcome;row.detail=fail(e);}return finish(outcome,fail(e));}
+ finally{webDeliveryBusy.delete(p.id);await save();update();}
+}
+async function inspectProjectPreview(p,{signal}={}){
+ if(signal?.aborted)throw Error('Diagnóstico interrompido.');
+ const wc=await currentProjectPreview(p);if(!wc)throw Error('Abra a prévia local deste projeto no navegador interno antes de consultar o console.');
+ const snapshot=preview.consoleSnapshot();
+ if(signal?.aborted)throw Error('Diagnóstico interrompido.');
+ return snapshot;
+}
+async function captureProjectPreview(p,{includeImage=false,signal,fresh=false,strictActive=false}={}){
+ if(signal?.aborted)throw Error('Captura interrompida.');
+ let image;const wc=await currentProjectPreview(p,{fresh});
+ if(wc){const observed=wc.getURL();try{image=await wc.capturePage(undefined,{stayHidden:true});}catch{}if(wc.isDestroyed()||preview.projectId!==p.id||wc.getURL()!==observed)image=null;}
+ if(strictActive&&(!image||image.isEmpty()))throw Error('Abra a prévia local deste projeto no navegador interno antes de capturar.');
  if(!image||image.isEmpty()){
   const key='capture-'+id();try{const s=await webPreviews.start(key,p,false);image=await captureVerifiedURL(s.url);}finally{webPreviews.stop(key);}
  }
@@ -101,7 +228,32 @@ async function remoteTarget(p){const record=await projectEnvironment.read(p);if(
 async function loadProjectEnvironment(project,{create=true}={}){const result=await projectEnvironment.ensure(project,{create});environmentCache.set(project.id,result);return result;}
 async function addProject(project){const prior=store.data.projects.find(p=>p.directory===project.directory&&(p.location||"local")===(project.location||"local")&&p.sshId===project.sshId);if(prior){await loadProjectEnvironment(prior);prior.lastAccessedAt=new Date().toISOString();await store.save();return prior;}await loadProjectEnvironment(project);project.lastAccessedAt=new Date().toISOString();store.data.projects.push(project);await store.save();return project;}
 function ensurePipeline(raw){if(!Array.isArray(raw)||raw.length>4||raw.some(s=>!studio.ROLE_IDS.includes(s.role)||!store.data.providers.some(p=>p.id===s.providerId)))throw Error('Pipeline inválido.');return raw.map(s=>({role:s.role,providerId:s.providerId,name:s.name&&safeName(s.name)?s.name.trim().slice(0,60):ROLES[s.role].label}));}
-function getProposal(threadId,messageId,proposalId){const t=store.thread(threadId),m=t.messages.find(m=>m.id===messageId&&m.role==='assistant'),p=m?.proposals?.find(p=>p.id===proposalId);if(!p)throw Error('Proposta não encontrada.');return {t,p,project:store.project(t.projectId)};}
+function getProposal(threadId,messageId,proposalId){const t=store.thread(threadId),m=t.messages.find(m=>m.id===messageId&&m.role==='assistant'),p=m?.proposals?.find(p=>p.id===proposalId);if(!p)throw Error('Proposta não encontrada.');return {t,m,p,project:store.project(t.projectId)};}
+// A human review is a receipt for the original conversation, not a new
+// authorization. Resume once, only after that response has no pending reviews.
+async function continueAfterReview(t,m){
+ if(t.messages.at(-1)!==m||m.pending||m.reviewContinuation?.state==='queued'||m.reviewContinuation?.state==='preparing'||busy(t))return false;
+ const files=m.proposals||[],acts=m.actions||[];
+ if([...files,...acts].some(x=>['review','running'].includes(x.state)))return false;
+ if(!files.some(x=>x.state==='applied')&&!acts.some(x=>!x.automatic&&['complete','error'].includes(x.state)))return false;
+ const project=store.project(t.projectId),run=store.data.runs.find(r=>r.id===m.runId),stage=run?.stages?.find(x=>x.messageId===m.id),providerId=stage?.providerId||store.data.settings.providerId||store.data.providers[0]?.id;
+ m.reviewContinuation={state:'preparing',at:new Date().toISOString()};await store.save();
+ try{
+  if(!store.data.providers.some(p=>p.id===providerId))throw Error('Nenhum provedor disponível para continuar a revisão.');
+  const original=t.messages.slice(0,t.messages.indexOf(m)).reverse().find(x=>x.role==='user'&&!x.reviewOrigin);
+  const receipts=[];
+  for(const f of files){
+   const receipt={path:f.path,state:f.state};
+   if(f.state==='applied'){try{const actual=await projects.inspect(project,f.path);receipt.verified=actual.hash===f.hash;}catch{receipt.verified=false;}}
+   receipts.push(receipt);
+  }
+  const safeOutput=v=>{const value=redact(v||'').slice(0,4000);return hasSecret(value)?'Saída protegida; consulte o registro local.':value;};
+  const context={originalRequest:safeOutput(original?.text),files:receipts,actions:acts.slice(0,20).map(a=>({kind:a.kind,path:a.path,state:a.state,output:safeOutput(a.output).slice(0,1000)}))};
+  if(t.messages.at(-1)!==m||busy(t)){delete m.reviewContinuation;await store.save();return false;}
+  const result=await engine.send({threadId:t.id,prompt:'Revisão manual concluída. Continue a tarefa anterior com base nos recibos verificados, sem repetir operações já realizadas. Se estiver concluída, confirme o resultado final e informe limitações.',providerId,externalFromUser:false,reviewContext:context,reviewOrigin:m.id});
+  m.reviewContinuation={state:'queued',runId:result.runId,at:new Date().toISOString()};await store.save();return true;
+ }catch(e){m.reviewContinuation={state:'error',detail:fail(e),at:new Date().toISOString()};await store.save();return false;}
+}
 const pluginInfo=kind=>smoke?Promise.resolve({available:true,authenticated:true,version:'fixture',source:'Cliente local · fixture',detail:'Sessão simulada.'}):providers.nativeStatus(kind);
 function dataClearBusy(){return new Set([...tasks,...store.data.threads.filter(t=>engine.active(t.id)).map(t=>t.id)]);}
 const DATA_CLEAR_LABELS={conversations:'Excluir conversas',memory:'Limpar memória',tests:'Limpar histórico de testes',timeline:'Limpar linha do tempo',notifications:'Limpar notificações',preferences:'Restaurar preferências visuais'};
@@ -216,30 +368,13 @@ const actions={
  'project.environment.remoteTask':async raw=>{const p=store.project(raw.projectId);if(remoteTaskBusy.has(p.id))throw Error('Tarefa remota em andamento.');remoteTaskBusy.add(p.id);let receipt;try{const target=await remoteTarget(p),plan=await sshWorkspace.projectTaskPlan(target,raw.kind);if(!await confirm('Executar tarefa remota?',target.sshUser+'@'+target.sshHost+' · '+target.directory+'\n'+plan.program+' '+plan.args.join(' ')+'\n'+plan.detail+'\nUse somente ambiente de desenvolvimento ou testes autorizado.','Executar tarefa'))return null;const current=await remoteTarget(p);if(JSON.stringify(current)!==JSON.stringify(target))throw Error('Destino remoto mudou. Revise novamente.');receipt={id:id(),projectId:p.id,kind:raw.kind,state:'running',command:plan.program+' '+plan.args.join(' ')+' · SSH '+target.sshHost,createdAt:new Date().toISOString(),startedAt:new Date().toISOString()};store.data.testRuns.unshift(receipt);await store.save();const result=await sshWorkspace.runProjectTask(target,raw.kind,plan);Object.assign(receipt,result,{command:result.command+' · SSH '+target.sshHost});return receipt;}catch(e){if(receipt){receipt.state='unknown';receipt.exitCode=null;receipt.output='Não foi possível confirmar o resultado remoto. Confira o servidor antes de repetir.';}throw e;}finally{remoteTaskBusy.delete(p.id);if(receipt){receipt.finishedAt=new Date().toISOString();receipt.durationMs=Date.parse(receipt.finishedAt)-Date.parse(receipt.startedAt);await store.save();}}},
  'project.environment.load':async raw=>{const p=store.project(raw.projectId);const r=await loadProjectEnvironment(p,{create:p.location!=='ssh'});update();return r;},
  'project.runbook.discover':async raw=>projectRunbook.discover(store.project(raw.projectId)),
- 'project.runbook.start':async raw=>{
-  const p=store.project(raw.projectId);if(projectLaunchBusy.has(p.id))throw Error('O projeto já está sendo iniciado.');
-  const current=runbookLaunches()[p.id];if(current?.state==='running')return current;
-  projectLaunchBusy.add(p.id);update();try{
-   let spec=await projectRunbook.prepare(p);let result;
-   if(spec.kind==='static'){
-    const session=await webPreviews.start('runbook-'+p.id,p,false);result={kind:'static',url:session.url,verified:true,at:session.at};
-   }else{
-    if(p.runbookTrust?.fingerprint!==spec.fingerprint){
-     if(!await confirm('Executar projeto?',p.name+'\n'+spec.root+'\n'+spec.command+'\n'+spec.manifest+':\n'+spec.detail+'\n\nA aprovação permite iniciar este script nas próximas aberturas. Alterações no manifesto ou na configuração exigem nova revisão.','Executar'))return null;
-     const checked=await projectRunbook.prepare(p);if(checked.fingerprint!==spec.fingerprint)throw Error('O guia ou script mudou durante a revisão.');spec=checked;p.runbookTrust={fingerprint:spec.fingerprint,at:new Date().toISOString()};
-    }
-    const previous=projectLaunches.get(p.id);if(previous?.terminalId&&terminalManager.list().some(t=>t.id===previous.terminalId&&t.state==='closed'))terminalManager.close(previous.terminalId);
-    const terminal=terminalManager.open({cwd:spec.root,client:{file:spec.exe,args:spec.args,name:p.name+' · '+spec.command,projectRunbook:true},runtimeDirs:spec.dirs});
-    result={kind:'terminal',terminalId:terminal.id,url:spec.url,command:spec.command,at:new Date().toISOString()};
-   }
-   projectLaunches.set(p.id,result);p.lastAccessedAt=new Date().toISOString();await store.save();return result;
-  }finally{projectLaunchBusy.delete(p.id);update();}
- },
+ 'project.runbook.start':raw=>startProjectRunbook(store.project(raw.projectId)),
  'project.runbook.stop':async raw=>{
   const p=store.project(raw.projectId),r=projectLaunches.get(p.id);if(projectLaunchBusy.has(p.id))throw Error('Aguarde a inicialização.');
   if(r?.kind==='static')webPreviews.stop('runbook-'+p.id);else if(r?.terminalId&&terminalManager.list().some(t=>t.id===r.terminalId))terminalManager.close(r.terminalId);
   projectLaunches.delete(p.id);update();return true;
  },
+ 'project.validation.revoke':async raw=>{const p=store.project(raw.projectId);if(webDeliveryBusy.has(p.id))throw Error('Aguarde a validação em andamento.');delete p.validationTrust;await store.save();return true;},
  'project.runbook.revoke':async raw=>{const p=store.project(raw.projectId);delete p.runbookTrust;await store.save();return true;},
  'project.environment.save':async raw=>{const p=store.project(raw.projectId);if(p.location==='ssh'&&!await confirm('Salvar jubart.json remoto?',p.name+'\n'+p.directory,'Salvar'))return null;const r=await projectEnvironment.save(p,raw.config,raw.expectedHash);environmentCache.set(p.id,r);await store.save();return r;},
  'project.environment.detect':async raw=>{const p=store.project(raw.projectId);return projectEnvironment.detect(p);},
@@ -282,14 +417,11 @@ const actions={
  'thread.context.file':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);const p=store.project(t.projectId),f=await projects.read(p,raw.path);if(t.context.some(x=>x.kind==='file'&&x.path===f.path))return;if(t.context.length>=8)throw Error('Limite de oito contextos.');t.context.push({id:id(),kind:'file',path:f.path});await store.save();},
  'thread.context.remove':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);t.context=t.context.filter(x=>x.id!==raw.id);await store.save();},
  'thread.context.mcp':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);if(t.context.length>=8)throw Error('Limite de oito contextos.');const c=connection(raw.connectionId);if(c.kind==='jubart')jubart.requireEnabled();if(!await confirm('Anexar contexto desta conexão MCP?',c.name+'\nO resultado sanitizado será armazenado nesta conversa e enviado ao modelo quando você enviar o próximo pedido. Nenhuma alteração administrativa será executada.','Consultar e anexar'))return;const result=c.kind==='jubart'?{name:'Jubart · '+raw.resource,text:JSON.stringify(await jubart.read(c.id,raw.resource,{}),null,2).slice(0,48000),integration:'jubart',observedAt:new Date().toISOString()}:await mcp.readResource(c,store.getSecret('mcp:'+c.id),raw.resource);requireIdle(t);t.context.push({id:id(),kind:'mcp',...result});await store.save();},
- 'chat.send':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);return engine.send({...raw,visualOnly:false,structuredOnly:false,workerPaths:null,externalFromUser:raw.externalFromUser===true});},
+ 'chat.send':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);return engine.send({...raw,visualOnly:false,structuredOnly:false,workerPaths:null,reviewContext:null,reviewOrigin:null,externalFromUser:raw.externalFromUser===true});},
  'thread.agentMode':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);if(!['inherit','confirm','auto'].includes(raw.mode))throw Error('Modo de autorização inválido.');if(raw.mode==='auto'&&!automaticLocalApproved(store.data.settings.agentPolicy)&&!(t.agentMode==='auto'&&t.agentAutoLocal===true&&t.agentAutoScope==='project-edit')&&!await confirm('Ativar modo automático?','Os agentes executam as ações locais autorizadas sem pedir confirmação a cada passo: leituras permitidas, criação de arquivos, edição de interface e documentação, diagnóstico e prévia estática. Alterações são verificadas antes de gravar. Operações fora desse escopo e execução de código exigem revisão. Senhas são digitadas somente pelo usuário no terminal interativo, nunca no chat.','Ativar'))return false;requireIdle(t);if(raw.mode==='inherit')delete t.agentMode;else t.agentMode=raw.mode;if(raw.mode==='auto'){t.agentAutoLocal=true;t.agentAutoScope='project-edit';}else{delete t.agentAutoLocal;delete t.agentAutoScope;}await store.save();return true;},
  'agent.action.prepareTest':async raw=>{const t=store.thread(raw.threadId),p=store.project(t.projectId);requireIdle(t);const idx=t.messages.findIndex(m=>m.id===raw.messageId&&m.role==='assistant'&&!m.pending);if(idx<0)throw Error('Resposta não encontrada.');const m=t.messages[idx],user=t.messages.slice(0,idx).reverse().find(x=>x.role==='user');if(!user||!agentPolicy.testIntent(user.text))throw Error('Não há solicitação de teste nesta resposta.');const existing=(m.actions||[]).find(a=>a.kind==='test');if(existing&&['running','complete','review'].includes(existing.state))return existing;tasks.add(t.id);try{await store.save();const preview=await agentPolicy.prepareAction(p,agentPolicy.testProposal());if(existing)m.actions=m.actions.filter(a=>a!==existing);(m.actions||=[]).push(preview);await store.save();return preview;}finally{tasks.delete(t.id);update();}},
- 'agent.action.discard':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);const a=t.messages.find(m=>m.id===raw.messageId&&m.role==='assistant')?.actions?.find(a=>a.id===raw.actionId);if(!a||a.state!=='review')throw Error('Ação não está pendente.');a.state='discarded';await store.save();return true;},
- 'agent.action.run':async raw=>{const t=store.thread(raw.threadId),p=store.project(t.projectId);requireIdle(t);const m=t.messages.find(m=>m.id===raw.messageId&&m.role==='assistant'),a=m?.actions?.find(x=>x.id===raw.actionId);if(!a||m.pending||a.state!=='review'||!Object.hasOwn(agentPolicy.ACTIONS,a.kind))throw Error('Ação não está pendente.');a.state='running';if(['inspect','read_file','diagnose'].includes(a.kind))tasks.add(t.id);try{if(a.kind==='read_file'){await store.save();const f=await projects.read(p,a.path);if(!t.context.some(x=>x.kind==='file'&&x.path===f.path)){if(t.context.length>=8)throw Error('Limite de oito contextos.');t.context.push({id:id(),kind:'file',path:f.path});}a.output='Arquivo anexado: '+f.path+' · SHA-256 '+f.hash;a.state='complete';}else if(a.kind==='inspect'){await store.save();const result=await agentPolicy.inventory(p);a.output=JSON.stringify(result,null,2).slice(0,12000);a.state='complete';}else if(a.kind==='diagnose'){await store.save();const result=await require('./core/local-diagnostics.cjs').run(p,a.check,a.path);Object.assign(a,{state:result.state,command:result.command,output:result.output,exitCode:result.exitCode});}else{if(p.location==='ssh')throw Error('Use o terminal SSH manual.');if(!a.specHash)throw Error('Prévia da tarefa indisponível.');const result=await actions['task.run']({threadId:t.id,kind:a.kind,expectedSpec:a.specHash,productItemId:store.data.productItems.find(x=>x.kind==='bug'&&x.threadId===t.id&&x.projectId===p.id)?.id,agentStageId:store.data.runs.find(r=>r.id===m.runId)?.stages?.find(s=>s.messageId===m.id)?.id});a.state=result.state||'error';a.output=result.output||'';a.receiptId=result.receiptId;}}catch(e){a.state='error';a.output=fail(e);}finally{if(['inspect','read_file','diagnose'].includes(a.kind))tasks.delete(t.id);a.finishedAt=new Date().toISOString();await store.save();}if(p.location!=='ssh'&&['inspect','read_file','diagnose'].includes(a.kind)&&['complete','error'].includes(a.state)&&t.messages.at(-1)===m&&!m.webContinuation&&!m.actions.some(x=>['inspect','read_file','diagnose'].includes(x.kind)&&x.state==='review')){
-   const previous=t.messages.slice(0,t.messages.indexOf(m)).reverse().find(x=>x.role==='user'),stage=store.data.runs.find(r=>r.id===m.runId)?.stages?.find(x=>x.messageId===m.id);
-   if(webDelivery.webIntent(previous?.text)&&stage&&store.data.providers.some(x=>x.id===stage.providerId)){m.webContinuation=true;await store.save();try{await engine.send({threadId:t.id,prompt:'Continue a entrega web solicitada usando os recibos reais da inspeção e as referências autorizadas. Corrija os pontos de entrada faltantes e prepare os arquivos completos para validação. Pedido original: '+previous.text.slice(0,13000),providerId:stage.providerId});}catch(e){m.webContinuationError=fail(e);await store.save();}}
-  }return {state:a.state};},
+ 'agent.action.discard':async raw=>{const t=store.thread(raw.threadId);requireIdle(t);const m=t.messages.find(m=>m.id===raw.messageId&&m.role==='assistant'),a=m?.actions?.find(a=>a.id===raw.actionId);if(!a||a.state!=='review')throw Error('Ação não está pendente.');a.state='discarded';await store.save();await continueAfterReview(t,m);return true;},
+ 'agent.action.run':async raw=>{const t=store.thread(raw.threadId),p=store.project(t.projectId);requireIdle(t);const m=t.messages.find(m=>m.id===raw.messageId&&m.role==='assistant'),a=m?.actions?.find(x=>x.id===raw.actionId);if(!a||m.pending||a.state!=='review'||!Object.hasOwn(agentPolicy.ACTIONS,a.kind))throw Error('Ação não está pendente.');a.state='running';if(['inspect','read_file','diagnose'].includes(a.kind))tasks.add(t.id);try{if(a.kind==='read_file'){await store.save();const f=await projects.read(p,a.path);if(!t.context.some(x=>x.kind==='file'&&x.path===f.path)){if(t.context.length>=8)throw Error('Limite de oito contextos.');t.context.push({id:id(),kind:'file',path:f.path});}a.output='Arquivo anexado: '+f.path+' · SHA-256 '+f.hash;a.state='complete';}else if(a.kind==='inspect'){await store.save();const result=await agentPolicy.inventory(p);a.output=JSON.stringify(result,null,2).slice(0,12000);a.state='complete';}else if(a.kind==='diagnose'){await store.save();const result=await require('./core/local-diagnostics.cjs').run(p,a.check,a.path);Object.assign(a,{state:result.state,command:result.command,output:result.output,exitCode:result.exitCode});}else{if(p.location==='ssh')throw Error('Use o terminal SSH manual.');if(!a.specHash)throw Error('Prévia da tarefa indisponível.');const result=await actions['task.run']({threadId:t.id,kind:a.kind,expectedSpec:a.specHash,productItemId:store.data.productItems.find(x=>x.kind==='bug'&&x.threadId===t.id&&x.projectId===p.id)?.id,agentStageId:store.data.runs.find(r=>r.id===m.runId)?.stages?.find(s=>s.messageId===m.id)?.id});a.state=result.state||'error';a.output=result.output||'';a.receiptId=result.receiptId;}}catch(e){a.state='error';a.output=fail(e);}finally{if(['inspect','read_file','diagnose'].includes(a.kind))tasks.delete(t.id);a.finishedAt=new Date().toISOString();await store.save();}if(['complete','error'].includes(a.state))await continueAfterReview(t,m);return {state:a.state};},
  'chat.cancel':async raw=>engine.cancel(raw.runId),
  'chat.pause':async raw=>engine.pause(raw.runId),
  'chat.resume':async raw=>engine.resume(raw.runId),
@@ -337,8 +469,8 @@ const actions={
  },
  'web.delivery.stop':async raw=>{const t=store.thread(raw.threadId);if(!t.messages.some(m=>m.id===raw.messageId&&m.webDelivery))throw Error('Prévia não encontrada.');const result=webPreviews.stop(raw.messageId);update();return result;},
  'proposal.view':async raw=>{const {project,p}=getProposal(raw.threadId,raw.messageId,raw.proposalId),current=await projects.inspect(project,p.path,{allowMissing:true});return {path:p.path,before:current.text,after:p.content,stale:p.state==='review'&&p.hash!==current.hash,state:p.state};},
- 'proposal.apply':async raw=>{const {t,project,p}=getProposal(raw.threadId,raw.messageId,raw.proposalId);requireIdle(t);if(p.state!=='review')throw Error('Proposta não está pendente.');const current=await projects.inspect(project,p.path,{allowMissing:true});if(current.hash!==p.hash)throw Error('Arquivo mudou após a prévia.');if(!await confirm('Aplicar alteração de código?',p.path+'\n'+project.directory+'\n'+(p.exists?'O arquivo será substituído pelo conteúdo revisado.':'Cria um novo arquivo e as pastas necessárias.'),'Aplicar alteração'))return false;requireIdle(t);const receipt=await projects.apply(project,p);Object.assign(p,receipt);if(p.path==='jubart.json')await loadProjectEnvironment(project,{create:false});journal.record(store,{projectId:project.id,kind:'file',title:'Arquivo aplicado · '+p.path,threadId:t.id,at:receipt.at});const item=store.data.productItems.find(x=>x.kind==='bug'&&x.threadId===t.id&&x.projectId===project.id);if(item){item.updatedAt=receipt.at;item.status='review';item.history.unshift({kind:'edit',at:receipt.at,title:'Arquivo aplicado: '+p.path});item.history=item.history.slice(0,30);}await store.save();return true;},
- 'proposal.discard':async raw=>{const {t,p}=getProposal(raw.threadId,raw.messageId,raw.proposalId);requireIdle(t);if(p.state==='review'){p.state='discarded';await store.save();}},
+ 'proposal.apply':async raw=>{const {t,m,project,p}=getProposal(raw.threadId,raw.messageId,raw.proposalId);requireIdle(t);if(p.state!=='review')throw Error('Proposta não está pendente.');const current=await projects.inspect(project,p.path,{allowMissing:true});if(current.hash!==p.hash)throw Error('Arquivo mudou após a prévia.');if(!await confirm('Aplicar alteração de código?',p.path+'\n'+project.directory+'\n'+(p.exists?'O arquivo será substituído pelo conteúdo revisado.':'Cria um novo arquivo e as pastas necessárias.'),'Aplicar alteração'))return false;requireIdle(t);const receipt=await projects.apply(project,p);Object.assign(p,receipt);if(p.path==='jubart.json')await loadProjectEnvironment(project,{create:false});journal.record(store,{projectId:project.id,kind:'file',title:'Arquivo aplicado · '+p.path,threadId:t.id,at:receipt.at});const item=store.data.productItems.find(x=>x.kind==='bug'&&x.threadId===t.id&&x.projectId===project.id);if(item){item.updatedAt=receipt.at;item.status='review';item.history.unshift({kind:'edit',at:receipt.at,title:'Arquivo aplicado: '+p.path});item.history=item.history.slice(0,30);}await store.save();await continueAfterReview(t,m);return true;},
+ 'proposal.discard':async raw=>{const {t,m,p}=getProposal(raw.threadId,raw.messageId,raw.proposalId);requireIdle(t);if(p.state==='review'){p.state='discarded';await store.save();await continueAfterReview(t,m);}},
  'provider.save':async raw=>{const p=providers.normalizeProvider(raw),old=raw.id?provider(raw.id):null;if(old&&store.data.runs.some(r=>['queued','running','pausing','paused'].includes(r.state)&&r.stages.some(s=>s.providerId===old.id)))throw Error('Provedor em uso.');const key=raw.key===undefined?undefined:String(raw.key);const result={...p,id:old?.id||id()};if(p.kind==='jubart'||old?.kind==='jubart'){jubart.requireEnabled();if(old&&(jubart.pending(old.id)||jubart.sql.pending(old.id))&&(key!==undefined||old.url!==p.url||old.kind!==p.kind))throw Error('Recupere os recibos pendentes antes de substituir a conexão ou chave.');if(old)jubart.invalidate(old.id);}if(old&&old.url!==p.url&&key===undefined)await store.putSecret('provider:'+old.id,'');if(key!==undefined)await store.putSecret('provider:'+result.id,key);if(old)Object.assign(old,result);else store.data.providers.push(result);if(!store.data.settings.providerId)store.data.settings.providerId=result.id;await store.save();return result.id;},
  'plugin.status':async()=>Promise.all([...NATIVE_PLUGINS.map(async plugin=>({kind:plugin.kind,...await pluginInfo(plugin.kind)})),...MANUAL_CLIENTS.map(c=>smoke?{kind:c.kind,available:false,authenticated:false,detail:'Cliente não instalado (fixture).'}:manualStatus(c))]),
  'plugin.enable':async raw=>{const plugin=byKind(raw.kind);if(!plugin)throw Error('Plugin desconhecido.');const info=await pluginInfo(plugin.kind);if(!info.authenticated)throw Error(info.detail);const old=store.data.providers.find(p=>p.kind===plugin.kind);if(old)return old.id;const row={id:id(),kind:plugin.kind,name:plugin.name,url:'',model:''};store.data.providers.push(row);if(!store.data.settings.providerId)store.data.settings.providerId=row.id;await store.save();return row.id;},
@@ -416,6 +548,9 @@ const actions={
  const paths=Array.isArray(raw.paths)?raw.paths:[],captures=Array.isArray(raw.captures)?raw.captures:[],rules=Array.isArray(raw.rules)?raw.rules:[];if(paths.length>6||captures.length>2||rules.length>6||paths.length+captures.length>7)throw Error('Limite de referências excedido.');if(captures.length&&pipeline.some(s=>!require('./core/project-capture.cjs').supportsImage(provider(s.providerId))))throw Error('Para imagens, selecione Codex, Claude Code ou uma API com visão.');const context=[];for(const path of new Set(paths)){const f=await projects.read(p,path);context.push({id:id(),kind:'file',path:f.path});}for(const captureId of new Set(captures)){const c=store.data.captures.find(x=>x.id===captureId);if(!c)throw Error('Imagem não encontrada.');context.push({id:id(),kind:'capture',name:c.name,captureId});}if(['build','update'].includes(mode))context.push({id:id(),kind:'design',name:'Design aprovado',text:JSON.stringify(entry.revisions[0].artifact)});if(designBase)context.push({id:id(),kind:'design',name:'Design de referência · '+designBase.id,text:JSON.stringify(designBase.artifact)});if(rules.length){const selected=rules.map(ruleId=>product.item(store,p.id,ruleId));if(selected.some(x=>x.kind!=='rule'||x.status!=='approved'))throw Error('Selecione regras aprovadas do projeto.');context.push({id:id(),kind:'design',name:'Regras de negócio aprovadas',text:JSON.stringify(selected.map(x=>({title:x.title,description:x.description,criteria:x.criteria})))});}if(entry.kind==='bug'){const tests=store.data.testRuns.filter(x=>x.projectId===p.id&&x.productItemId===entry.id).slice(0,4);if(tests.length)context.push({id:id(),kind:'design',name:'Recibos reais de testes do bug',text:JSON.stringify(tests.map(x=>({command:x.command,state:x.state,exitCode:x.exitCode,output:(x.output||'').slice(0,2500),finishedAt:x.finishedAt})))});}if(context.length>8)throw Error('Limite de oito contextos. Reduza as referências.');
  let t=store.data.threads.find(x=>x.id===entry.threadId);if(t)requireIdle(t);else{t=await actions['thread.new']({projectId:p.id});t.title=entry.title;t.titleEdited=true;entry.threadId=t.id;}if(mode==='design'&&product.designHead(entry)!==headAtStart)throw Error('O design mudou desde esta revisão. Reabra a versão atual.');t.context=context;entry.references={paths:[...new Set(paths)],captures:[...new Set(captures)],rules:[...new Set(rules)]};if(entry.kind==='bug'){entry.status='review';entry.updatedAt=new Date().toISOString();}await store.save();const result=await engine.send({threadId:t.id,prompt,pipeline,pipelineMode:useTeam?team.mode:'sequential'});if(mode==='design'){const designRun=store.data.runs.find(r=>r.id===result.runId);if(designRun){designRun.productItemId=entry.id;designRun.baseDesignRevisionId=designBase?.id||null;designRun.designHeadAtStart=headAtStart;}}entry.history.unshift({kind:'run',runId:result.runId,at:new Date().toISOString(),mode,...(mode==='design'?{baseRevisionId:designBase?.id||null}:{})});entry.history=entry.history.slice(0,30);journal.record(store,{projectId:p.id,kind:entry.kind==='bug'?'bug':'product',title:'Agentes · '+entry.title,detail:mode,threadId:t.id,runId:result.runId});await store.save();return {threadId:t.id,runId:result.runId};},
  'product.artifact':async raw=>{const p=store.project(raw.projectId),entry=product.item(store,p.id,raw.itemId),t=store.thread(entry.threadId);requireIdle(t);if(!product.TYPES.includes(entry.format))throw Error('Registro não é de design.');const msg=t.messages.find(x=>x.id===raw.messageId&&x.role==='assistant'&&!x.pending&&!x.error);if(!msg)throw Error('Resultado concluído não encontrado.');const run=store.data.runs.find(r=>r.productItemId===entry.id&&r.stages?.some(s=>s.messageId===msg.id));const revision=product.saveArtifact(entry,msg,new Date().toISOString(),run?{baseRevisionId:run.baseDesignRevisionId,expectedHead:run.designHeadAtStart}:{});await store.save();return revision;},
+ 'chat.diagram.save':async raw=>{const diagrams=require('./core/chat-diagrams.cjs'),{thread,diagram,artifact}=diagrams.find(store,raw.threadId,raw.messageId,raw.diagramId);if(diagram.savedItemId&&store.data.productItems.some(x=>x.id===diagram.savedItemId&&x.projectId===thread.projectId))return diagram.savedItemId;const {entry}=product.importDesign(store,thread.projectId,diagrams.packageFor(artifact));diagram.savedItemId=entry.id;journal.record(store,{projectId:thread.projectId,kind:'product',title:'Diagrama salvo · '+artifact.title,threadId:thread.id});await store.save();return entry.id;},
+ 'chat.diagram.svg':async raw=>{const diagrams=require('./core/chat-diagrams.cjs'),{artifact}=diagrams.find(store,raw.threadId,raw.messageId,raw.diagramId);return diagrams.svg(artifact);},
+ 'chat.diagram.export':async raw=>{const diagrams=require('./core/chat-diagrams.cjs'),{artifact}=diagrams.find(store,raw.threadId,raw.messageId,raw.diagramId);if(!['svg','json','png'].includes(raw.format))throw Error('Formato inválido.');const format=raw.format,base=artifact.title.replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,70)||'diagrama';let bytes=format==='svg'?Buffer.from(diagrams.svg(artifact)):format==='json'?Buffer.from(JSON.stringify(diagrams.packageFor(artifact),null,2)):visual.exportBytes('png',raw.data);if(format==='png'){if(bytes.length<33||bytes.subarray(12,16).toString()!=='IHDR')throw Error('Imagem inválida.');const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);if(!w||!h||w*h>16000000)throw Error('Dimensões inválidas.');}const chosen=await dialog.showSaveDialog(win,{title:'Exportar diagrama',defaultPath:base+'.'+format,filters:[{name:format.toUpperCase(),extensions:[format]}]});if(chosen.canceled||!chosen.filePath)return false;await fs.writeFile(chosen.filePath,bytes,{mode:0o600});return true;},
  'product.design.export':async raw=>{const p=store.project(raw.projectId),entry=product.item(store,p.id,raw.itemId),rev=product.designRevision(entry,raw.revisionId),pkg=product.designPackage(entry,rev);const r=await dialog.showSaveDialog(win,{title:'Exportar design JSON',defaultPath:'jubart-design.json',filters:[{name:'Jubart Design JSON',extensions:['json']}]});if(r.canceled||!r.filePath)return false;return designFiles.writeDesignFile(r.filePath,pkg);},
  'product.design.inspectFile':async()=>{const r=await dialog.showOpenDialog(win,{title:'Importar design JSON',properties:['openFile'],filters:[{name:'Jubart Design JSON',extensions:['json']}]});if(r.canceled)return null;return designFiles.readDesignFile(r.filePaths[0]);},
  'product.design.import':async raw=>{const p=store.project(raw.projectId),pkg=product.normalizedPackage(raw.package),result=product.importDesign(store,p.id,pkg);journal.record(store,{projectId:p.id,kind:'product',title:'Design importado · '+result.entry.title,detail:pkg.artifact.type});await store.save();return result;},
@@ -514,7 +649,8 @@ const actions={
  'terminal.write':async raw=>terminalManager.write(raw.id,raw.data),
  'terminal.resize':async raw=>terminalManager.resize(raw.id,raw.cols,raw.rows),
  'terminal.close':async raw=>{terminalManager.close(raw.id);update();},
- 'browser.open':async raw=>preview.open(raw.url),
+ 'browser.open':async raw=>preview.open(raw.url,raw.projectId?store.project(raw.projectId).id:null),
+ 'browser.inspect':async()=>preview.inspect(),
  'browser.bounds':async raw=>preview.bounds(raw),
  'browser.nav':async raw=>preview.navigate(raw.action),
  'mobile.preview.state':async()=>mobilePreview.state(),
@@ -568,7 +704,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
   try{startupPending=true;startupSplash=new StartupSplash({BrowserWindow,screen,version:app.getVersion()});startupSplash.open();startupSplash.advance('workspace');}catch(e){console.error('Splash: '+fail(e));startupSplash?.dispose();startupSplash=null;startupPending=false;}
  }
  configureNativeMenu();
- terminalManager=new Terminals(event=>{if(win&&!win.isDestroyed())win.webContents.send('jubart:terminal',event);if(event.state)update();});preview=new Preview(()=>win);mobilePreview=new MobilePreview(()=>win,{onChange:update,getTheme:()=>store?{id:store.data.settings.theme,customTheme:store.data.settings.customTheme,locale:store.data.settings.locale,languageOverrides:store.data.settings.languageOverrides}:null});
+ terminalManager=new Terminals(event=>{if(win&&!win.isDestroyed())win.webContents.send('jubart:terminal',event);if(event.state)update();});preview=new Preview(()=>win,{onNavigation:status=>{if(win&&!win.isDestroyed())win.webContents.send('jubart:browser-navigation',status);}});mobilePreview=new MobilePreview(()=>win,{onChange:update,getTheme:()=>store?{id:store.data.settings.theme,customTheme:store.data.settings.customTheme,locale:store.data.settings.locale,languageOverrides:store.data.settings.languageOverrides}:null});
  store=new Store(app.getPath('userData'),{safeStorage,onChange:update,onNotifications:showDesktopNotifications});await store.load();startupSplash?.advance('tools',store.data.settings.locale);i18n.setOverrides(store.data.settings.languageOverrides);studioMcp=new StudioMcp({store});sshWorkspace=new SSHWorkspace({store,onProgress:(sid,phase)=>{if(SSH_TERMINAL_BUSY.has(sshTerminalProgress.get(sid)?.phase))sshProgress(sid,phase);},confirmFingerprint:(p,fp)=>confirm("Confirmar identidade do servidor SSH?",p.host+":"+p.port+"\n"+fp+"\nCompare o fingerprint com o administrador do servidor.","Confiar e conectar")});projects.configureRemoteProjects(sshWorkspace);captureAttachments=new CaptureAttachments({store,requireIdle,readSize:async id=>(await fs.stat(capturePath(store,id))).size});configureNativeMenu();jubart=new JubartPlugin({store,onUpdate:update,confirm});teams=new Teams({store,onUpdate:update,confirm});
  if(smokeWorkspace){
   store.data.settings.simpleView=process.argv.includes('--smoke-simple-view');
@@ -577,7 +713,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
   store.data.projects.push(fixture);if(process.platform!=='win32'){const git=await gitDelivery.findLocalProgram('git');if(git){const run=require('node:util').promisify(require('node:child_process').execFile);await run(git,['init','-b','main'],{cwd:fixture.directory});await run(git,['remote','add','origin','https://github.com/fixture/example.git'],{cwd:fixture.directory});}}fixture.jubartConnectionId='fixture-jubart';store.data.connections.push({id:'fixture-jubart',name:'Jubart fixture',kind:'jubart',url:'http://127.0.0.1:9090/mcp'});store.data.providers.push({id:'fixture-provider',kind:'openai',name:'Modelo de teste',url:'http://127.0.0.1:11434/v1',model:'fixture'});
   store.data.threads.push({id:'fixture-thread',projectId:fixture.id,title:'Projeto de teste',updatedAt:new Date().toISOString(),context:[],messages:[{id:'fixture-user',role:'user',text:'Crie um módulo de exemplo.',at:new Date().toISOString()},{id:'fixture-answer',role:'assistant',agent:'Desenvolvimento',provider:'Modelo de teste',text:"Olá! Revise os dados do projeto.\n## Estado atual\n| Item | Situação |\n|---|---|\n| **Projeto** | `wp-erp` |\n| Testes | Pendente |\n| Runtime | PHP |\n### Próximos passos\n1. Validar a configuração.\n2. Executar os testes.\n- [x] Revisar arquitetura\n- [ ] Implementar\n\n> Consulte o ambiente antes de aplicar alterações.\n\n```php\n<?php\nclass Fixture {\n    public function status(): string {\n        return 'ok';\n    }\n}\n```\n\n[Documentação](https://example.test/docs)\n<em>HTML literal</em>",at:new Date().toISOString(),proposals:[]}]});await store.save(false);
  }
- engine=new Engine({store,onUpdate:update,openStaticPreview:(key,p,built)=>webPreviews.start(key,p,built),captureProject:captureProjectPreview,onProgress:patch=>{if(win&&!win.isDestroyed()&&!backgroundHidden)win.webContents.send('jubart:chat-progress',patch);}});superAgent=new SuperAgent({store,engine});dockerStudio=new DockerStudio({store});dockerHost=new DockerHostMonitor(smoke?dockerHostSmokeOptions():{});ipcMain.handle('jubart:invoke',async(event,action,raw)=>{if(!win||event.sender!==win.webContents||event.senderFrame?.url!==pathToFileURL(index).href||!Object.hasOwn(actions,action))throw Error('Operação não autorizada.');try{return {ok:true,value:await actions[action](raw||{})};}catch(e){return {ok:false,error:nativeText(fail(e))};}});
+ engine=new Engine({store,onUpdate:update,openStaticPreview:(key,p,built,options)=>webPreviews.start(key,p,built,options),resolveLivePreview:resolveLiveProjectPreview,launchRequestedPreview:launchRequestedProjectPreview,captureProject:captureProjectPreview,inspectPreview:inspectProjectPreview,onProgress:patch=>{if(win&&!win.isDestroyed()&&!backgroundHidden)win.webContents.send('jubart:chat-progress',patch);}});superAgent=new SuperAgent({store,engine});dockerStudio=new DockerStudio({store});dockerHost=new DockerHostMonitor(smoke?dockerHostSmokeOptions():{});ipcMain.handle('jubart:invoke',async(event,action,raw)=>{if(!win||event.sender!==win.webContents||event.senderFrame?.url!==pathToFileURL(index).href||!Object.hasOwn(actions,action))throw Error('Operação não autorizada.');try{return {ok:true,value:await actions[action](raw||{})};}catch(e){return {ok:false,error:nativeText(fail(e))};}});
  ipcMain.handle('jubart:confirmation-answer',(event,requestId,approved)=>{
   if(!win||win.isDestroyed()||event.sender!==win.webContents||event.senderFrame?.url!==pathToFileURL(index).href)return false;
   return confirmations.answer(event.sender,requestId,approved);
@@ -641,7 +777,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
    const check=()=>win.webContents.executeJavaScript('(()=>({simple:document.querySelector(".app").classList.contains("simple-view"),switch:document.querySelector(".header-simple-view-switch")?.getAttribute("aria-checked"),scope:document.querySelector(".sidebar-scope-switch")?.getAttribute("aria-checked"),threads:[...document.querySelectorAll(".sidebar-chat-list .thread-row")].map(b=>b.dataset.threadId),statuses:[...document.querySelectorAll(".sidebar-chat-list .thread-item")].map(b=>b.dataset.runState),inspector:!!document.querySelector(".chat-inspector"),project:selectedProject,thread:selectedThread}))()');
    if(!await waitWindow(async()=>{const v=await check();return v.simple&&v.switch==='true'&&v.scope==='true'&&v.threads.length===2&&!v.inspector;}))throw Error('Visão simples/listagem global não renderizada: '+JSON.stringify(await check()));
-   if(await win.webContents.executeJavaScript('!!document.querySelector(".topbar .segmented")'))throw Error('Seletor de modos continua visível no modo simples.');
+   if(await win.webContents.executeJavaScript('!!document.querySelector(".jubart-status-footer .segmented")'))throw Error('Seletor de modos continua visível no modo simples.');
    let release,started=0;const gate=new Promise(r=>{release=r;});engine.run=async()=>{started++;await gate;return 'Resposta de teste concluída.';};
    try{
     const a=await engine.send({threadId:t.id,prompt:'Explique este projeto',providerId:'fixture-provider'}),b=await engine.send({threadId:'fixture-cross',prompt:'Explique este projeto',providerId:'fixture-provider'});
@@ -657,7 +793,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await win.webContents.executeJavaScript('openPage("project");document.querySelector(".header-simple-view-switch").click()');
    if(!await waitWindow(async()=>{const v=await check();return !v.simple&&v.switch==='false'&&store.data.settings.simpleView===false;}))throw Error('Modo completo não restaurado em outra tela.');
    await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
-   if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelectorAll(".topbar .segmented button").length===4')))throw Error('Seletor de modos não restaurou no modo completo.');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelectorAll(".jubart-status-footer .segmented button").length===4')))throw Error('Seletor de modos não restaurou no modo completo.');
    await win.webContents.executeJavaScript('document.querySelector(".header-simple-view-switch").click()');
    if(!await waitWindow(async()=>{const v=await check();return v.simple&&v.switch==='true'&&store.data.settings.simpleView===true;}))throw Error('Modo simples não persistiu.');
    const stray=await win.webContents.executeJavaScript(`(()=>{const found=[];for(const route of ["project","conversations","agents","integrations","api-lab","settings","workspace"]){if(route==="workspace")projectOpenThread("fixture-thread");else openPage(route);const walker=document.createTreeWalker(document.querySelector(".sidebar"),NodeFilter.SHOW_TEXT);while(walker.nextNode())if(/^(?:null|undefined)$/.test(walker.currentNode.textContent.trim()))found.push(route+":"+walker.currentNode.textContent);}return found;})()`);
@@ -689,7 +825,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
   const checkMarkdown=await win.webContents.executeJavaScript('(()=>{const m=document.querySelector(".message-assistant .markdown");return {rows:m?.querySelectorAll("tbody tr").length,heading:!!m?.querySelector("h2"),highlight:!!m?.querySelector(".hljs-keyword"),list:!!m?.querySelector("ol"),quote:!!m?.querySelector("blockquote"),checkboxes:m?.querySelectorAll("input[type=checkbox]").length,rawHtml:!m?.querySelector("em")&&m?.textContent.includes("<em>HTML literal</em>")}})()');
   if(checkMarkdown.rows!==3||!checkMarkdown.heading||!checkMarkdown.highlight||!checkMarkdown.list||!checkMarkdown.quote||checkMarkdown.checkboxes!==2||!checkMarkdown.rawHtml)throw Error('Formatação Markdown não validada: '+JSON.stringify(checkMarkdown));
   const fixtureThread=store.data.threads[0],fixtureMessage=fixtureThread.messages[1];fixtureMessage.pending=true;store.data.runs.push({id:'fixture-processing',threadId:fixtureThread.id,projectId:fixtureThread.projectId,state:'running',stages:[]});await store.save();await new Promise(r=>setTimeout(r,300));
-  if(!await win.webContents.executeJavaScript('!!document.querySelector(".ai-signal-ring")&&getComputedStyle(document.querySelector(".composer.busy")).animationName==="chat-input-halo"'))throw Error('Animação de processamento não validada.');
+  if(!await win.webContents.executeJavaScript('!!document.querySelector(".chat-execution.active .chat-execution-spinner")&&!document.querySelector(".message-assistant .ai-signal-ring")&&getComputedStyle(document.querySelector(".composer.busy")).animationName==="chat-input-halo"'))throw Error('Animação de processamento não validada.');
   if(process.env.JUBART_SMOKE_CHAT){await win.webContents.executeJavaScript('document.querySelector("#chat-scroll").scrollTop=0');await new Promise(r=>setTimeout(r,150));await fs.writeFile(process.env.JUBART_SMOKE_CHAT,(await win.webContents.capturePage()).toPNG());}
   fixtureMessage.pending=false;store.data.runs=store.data.runs.filter(r=>r.id!=='fixture-processing');await store.save();await new Promise(r=>setTimeout(r,200));
   await win.webContents.executeJavaScript('[...document.querySelectorAll("button")].find(b=>b.title==="Personalizar fundo e animação do chat").click()');await new Promise(r=>setTimeout(r,200));
@@ -1328,6 +1464,74 @@ if(ownsInstance)app.whenReady().then(async()=>{
    if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".chat-capture-card img")?.src.startsWith("data:image/png")')))throw Error('Imagem não apareceu no chat.');
    console.log('Ferramentas locais: captura real da prévia, recibo e imagem na conversa sem solicitar outro modelo.');quitting=true;app.quit();return;
   }
+  if(process.argv.includes('--smoke-browser-overlays')){
+   const p=store.data.projects[0],server=require('node:http').createServer((_req,res)=>{res.setHeader('Content-Type','text/html');res.end('<h1>Persistent preview fixture</h1>');});
+   await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/';
+   const ev=(code,gesture=false)=>win.webContents.executeJavaScript(code,gesture);
+   try{
+    await ev('browserURL='+JSON.stringify(url)+';browserOpened=true;openMode("browser")');
+    await actions['browser.open']({url,projectId:p.id});await ev('syncBrowserBounds()');
+    if(!await waitWindow(()=>preview.view?.getVisible()))throw Error('Prévia inicial indisponível.');
+    const wc=preview.view.webContents;let navigations=0;wc.on('did-navigate',()=>navigations++);
+    await ev('(()=>{const s=document.querySelector("#browser-screen");s.focus();s.showPicker()})()',true);
+    if(!await waitWindow(async()=>await ev('document.querySelector("#browser-screen").matches(":open")')&&!preview.view.getVisible()))throw Error('Seletor encoberto pela prévia nativa.');
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+    if(!await waitWindow(async()=>!await ev('document.querySelector("#browser-screen").matches(":open")')&&preview.view.getVisible()))throw Error('Prévia não retornou após fechar o seletor: '+JSON.stringify({visible:preview.view.getVisible(),state:await ev('({open:document.querySelector("#browser-screen").matches(":open"),overlay:nativePreviewOverlayOpen(),cached:nativePreviewOverlayState,timer:nativePreviewOverlayTimer,mode,page,browserOpened,focused:document.hasFocus()})')}));
+    await ev('document.querySelector(".header-language-picker summary").click()');
+    if(!await waitWindow(async()=>await ev('document.querySelector(".header-language-picker").open')&&!preview.view.getVisible()))throw Error('Menu de idioma encoberto pela prévia.');
+    await ev('document.querySelector(".header-language-picker").open=false');
+    if(!await waitWindow(()=>preview.view.getVisible()))throw Error('Prévia não retornou após fechar o menu.');
+    await ev('void(window.__overlayTestClose=modal("Teste",el("div","","Fixture overlay")))');
+    if(!await waitWindow(()=>!preview.view.getVisible()))throw Error('Modal encoberta.');
+    await ev('window.__overlayTestClose()');
+    if(!await waitWindow(()=>preview.view.getVisible()))throw Error('Prévia não retornou após fechar a modal.');
+    if(navigations||wc.getURL()!==url||wc.isDestroyed())throw Error('A prévia foi recarregada ao fechar menus.');
+    console.log('Navegador: seletor nativo, menu de idioma e modal visíveis acima da prévia; restauração sem recarregar validada.');
+   }finally{server.close();server.closeAllConnections();}
+   quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-browser-navigation')){
+   const p=store.data.projects[0],server=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end(req.url==='/second'?'<h1>Segunda página</h1>':'<h1>Primeira página</h1><a href="/second">Next</a>');});
+   await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/';
+   try{
+    await win.webContents.executeJavaScript('browserURL='+JSON.stringify(url)+';browserOpened=true;openMode("browser")');
+    await actions['browser.open']({url,projectId:p.id});await win.webContents.executeJavaScript('syncBrowserBounds()');
+    const controls=(u,back,forward)=>win.webContents.executeJavaScript('(()=>{const b=document.querySelector("#browser-back"),f=document.querySelector("#browser-forward");return document.querySelector(".browser-url")?.value==='+JSON.stringify(u)+'&&b?.disabled==='+JSON.stringify(!back)+'&&f?.disabled==='+JSON.stringify(!forward)+'&&b.querySelector("svg").dataset.icon==="arrow-left"})()');
+    if(!await waitWindow(()=>controls(url,false,false)))throw Error('Histórico inicial inválido.');
+    await win.webContents.executeJavaScript('(()=>{const input=document.querySelector(".browser-url");input.value='+JSON.stringify(url+'second')+';input.dispatchEvent(new Event("input"));[...document.querySelectorAll(".browser-toolbar button")].find(b=>b.textContent==="Abrir").click()})()');
+    if(!await waitWindow(()=>controls(url+'second',true,false)))throw Error('Voltar não habilitou após a navegação: '+JSON.stringify({native:preview.navigationState(),index:preview.view.webContents.navigationHistory.getActiveIndex(),entries:preview.view.webContents.navigationHistory.getAllEntries().map(x=>x.url),renderer:await win.webContents.executeJavaScript('({browserNavigation,browserURL,browserUrlEditing,back:document.querySelector("#browser-back")?.disabled,projectId:project()?.id})')}));
+    await win.webContents.executeJavaScript('document.querySelector("#browser-back").click()');
+    if(!await waitWindow(()=>controls(url,false,true)))throw Error('Voltar não retornou à página anterior.');
+    await win.webContents.executeJavaScript('document.querySelector("#browser-forward").click()');
+    if(!await waitWindow(()=>controls(url+'second',true,false)))throw Error('Avançar não retornou à segunda página.');
+    console.log('Navegador: histórico real, seta esquerda, voltar, avançar, estado dos botões e endereço sincronizado validados.');
+   }finally{server.close();server.closeAllConnections();}
+   quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-browser-diagnostics')){
+   const t=store.thread('fixture-thread'),p=store.project(t.projectId),key='browser-diagnostic-fixture';
+   await fs.writeFile(path.join(p.directory,'index.html'),'<!doctype html><h1>Preview diagnostic fixture</h1><script>console.warn("Fixture warning");console.error("Fixture render failure");console.log("password"+": "+"fixture-only-secret");</script>');
+   t.messages.push({id:key,role:'assistant',text:'Prévia de teste',at:new Date().toISOString()});await store.save();
+   const session=await webPreviews.start(key,p,false);
+   try{
+    await win.webContents.executeJavaScript('projectOpenThread("fixture-thread");providerChoice="fixture-provider";pipelineEnabled=false;browserURL='+JSON.stringify(session.url)+';browserOpened=true;openMode("browser")');
+    await actions['browser.open']({url:session.url,projectId:p.id});await win.webContents.executeJavaScript('syncBrowserBounds()');
+    if(!await waitWindow(()=>preview.view?.getVisible()&&preview.consoleSnapshot().entries.some(x=>x.message==='Fixture render failure')))throw Error('Console local não coletou erro real da página.');
+    const snapshot=await inspectProjectPreview(p);if(!snapshot.entries.some(x=>x.level==='warning'&&x.message==='Fixture warning')||JSON.stringify(snapshot).includes('fixture-only-secret'))throw Error('Console incompleto ou dado sensível exposto: '+JSON.stringify(snapshot));
+    let rejected=false;try{await inspectProjectPreview({...p,id:'another-project'});}catch{rejected=true;}if(!rejected)throw Error('Prévia acessível a outro projeto.');
+    await win.webContents.executeJavaScript('[...document.querySelectorAll(".browser-toolbar button")].find(b=>b.title==="Inspecionar página").click()');
+    if(!await waitWindow(()=>preview.view?.webContents.isDevToolsOpened()))throw Error('DevTools nativo não abriu.');
+    preview.view.webContents.closeDevTools();
+    let modelCalls=0;
+    engine.run=async(_p,_key,m,opts)=>{modelCalls++;if(!m.at(-1).content.includes('Fixture render failure')||m.at(-1).content.includes('fixture-only-secret')||!opts.images?.length)throw Error('Contexto de diagnóstico incompleto ou não sanitizado.');return 'Erro da prévia analisado.';};
+    await win.webContents.executeJavaScript('[...document.querySelectorAll(".browser-toolbar button")].find(b=>b.title==="Diagnosticar no chat").click()');
+    if(!await waitWindow(()=>t.messages.at(-1)?.actions?.some(x=>x.kind==='browser_diagnostics'&&x.state==='complete')&&!t.messages.at(-1)?.pending))throw Error('Diagnóstico no chat não concluiu: '+JSON.stringify(t.messages.at(-1)?.actions));
+    const m=t.messages.at(-1);if(modelCalls!==1||!m.captures?.length||!(await fs.stat(capturePath(store,m.captures[0].captureId))).size||m.error)throw Error('Captura e diagnóstico do agente não conferidos.');
+    if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".chat-capture-card img")&&document.querySelector(".chat-scroll").textContent.includes("Erro da prévia analisado.")')))throw Error('Resultado do diagnóstico não apareceu no chat.');
+    console.log('Navegador: DevTools nativo, console real da página local, isolamento do projeto, dados sensíveis omitidos, captura real e diagnóstico no chat validados.');
+   }finally{webPreviews.stop(key);}
+   quitting=true;app.quit();return;
+  }
   if(process.argv.includes('--smoke-browser-screens')){
    const server=require('node:http').createServer((_req,res)=>{res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{background:white}@media(max-width:500px){body{background:teal}}</style><h1>Viewport fixture</h1>');});
    await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -1582,6 +1786,25 @@ if(ownsInstance)app.whenReady().then(async()=>{
    if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const a=[...document.querySelectorAll(".message-assistant")].at(-1);return !!a?.querySelector(".chat-task-terminal")&&a.textContent.includes("node --check")&&a.textContent.includes("SyntaxError")&&a.textContent.includes("Exit code");})()')))throw Error('Recibo terminal não renderizou.');
    console.log('Chat: diagnóstico de terminal real, saída enviada ao modelo, correção da proposta inválida, aplicação verificada e recibo expansível validados.');quitting=true;app.quit();return;
   }
+  if(process.argv.includes('--smoke-chat-preview-link')){
+   const t=store.thread('fixture-thread'),p=store.project(t.projectId);t.agentMode='auto';t.agentAutoLocal=true;t.agentAutoScope='project-edit';await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Entrega final fixture</h1>');await store.save();update();
+   engine.run=async()=>{throw Error('O link não deveria chamar o modelo.');};
+   const {runId}=await engine.send({threadId:t.id,prompt:'execute e me de o link',providerId:'fixture-provider',externalFromUser:true});
+   if(!await waitWindow(()=>store.data.runs.find(x=>x.id===runId)?.state==='complete'))throw Error('Entrega direta não concluiu.');
+   const m=t.messages.at(-1),url=webPreviews.public()[m.id]?.url;if(!url||!(await(await fetch(url)).text()).includes('Entrega final fixture'))throw Error('O endereço não respondeu com o conteúdo verificado.');
+   await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const a=document.querySelector(".chat-preview-link");return a?.href==='+JSON.stringify(url)+'&&a.textContent==='+JSON.stringify(url)+'&&!!a.closest(".chat-preview-address").querySelector("button")&&!document.querySelector("#chat-result-drawer")})()')))throw Error('Link direto ou botão de copiar não ficou visível no chat.');
+   await win.webContents.executeJavaScript('document.querySelector(".chat-preview-link").click()');
+   if(!await waitWindow(()=>preview.view?.webContents.getURL()===url))throw Error('Link direto não abriu a prévia.');
+   await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Entrega final revisada</h1>');
+   const next=await engine.send({threadId:t.id,prompt:'me de o link do proejto',providerId:'fixture-provider',externalFromUser:true});
+   if(!await waitWindow(()=>store.data.runs.find(x=>x.id===next.runId)?.state==='complete'))throw Error('Nova entrega não concluiu.');
+   const latest=webPreviews.public()[t.messages.at(-1).id]?.url;if(!latest||webPreviews.public()[m.id]||!(await(await fetch(latest)).text()).includes('Entrega final revisada'))throw Error('A nova prévia não substituiu a anterior.');
+   await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const links=[...document.querySelectorAll(".chat-preview-link")];return links.length===1&&links[0].href==='+JSON.stringify(latest)+'})()')))throw Error('O link anterior não foi removido do chat.');
+   console.log('Entrega final: link HTTP real, copiar, abrir diretamente no chat e substituir prévia antiga sem consumir IA validados.');
+   quitting=true;app.quit();return;
+  }
   if(process.argv.includes('--smoke-auto-local')){
    const t=store.thread('fixture-thread'),p=store.project(t.projectId),fence=String.fromCharCode(96).repeat(3);
    await click('Confirmar ações');await win.webContents.executeJavaScript('document.querySelector(".agent-mode-options input[value=auto]").click()');await click('Salvar');
@@ -1592,20 +1815,111 @@ if(ownsInstance)app.whenReady().then(async()=>{
    if(!await waitWindow(()=>store.data.runs.find(r=>r.id===runId)?.state==='complete'))throw Error('Criação automática não concluiu.');
    const m=t.messages.at(-1),session=webPreviews.public()[m.id];if(!m.proposals.every(x=>x.state==='applied')||!session||!(await(await fetch(session.url)).text()).includes('Auto local fixture'))throw Error('Entrega web automática não confirmada.');
    if(!await waitWindow(()=>preview.view?.webContents.getURL()===session.url))throw Error('Prévia não abriu automaticamente quando solicitada.');await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');await new Promise(r=>setTimeout(r,200));const ui=await win.webContents.executeJavaScript('(()=>{const a=[...document.querySelectorAll(".message-assistant")].at(-1);return {receipt:a?.textContent.includes("Automático"),execute:[...a.querySelectorAll("button")].some(x=>x.textContent==="Executar ação"),link:!!a.querySelector(".chat-result-delivery .chat-result-action"),folder:!!a.querySelector(".chat-result-files .chat-result-summary"),modal:!!document.querySelector(".jubart-confirmation-dialog")}})()');if(!ui.receipt||ui.execute||!ui.link||!ui.folder||ui.modal)throw Error('Recibos automáticos incorretos: '+JSON.stringify(ui));let editing=0;engine.run=async()=>++editing===1?fence+'jubart-actions\n'+JSON.stringify([{kind:'read_file',path:'index.html',reason:'Ler página'}])+'\n'+fence:'Melhoria.\n'+fence+'jubart-files\n'+JSON.stringify([{path:'index.html',content:'<!doctype html><h1>Auto local fixture melhorado</h1>'}])+'\n'+fence;
-   const edit=await engine.send({threadId:t.id,prompt:'Melhore o visual da landing page',providerId:'fixture-provider'});if(!await waitWindow(()=>store.data.runs.find(r=>r.id===edit.runId)?.state==='complete'))throw Error('Edição automática não concluiu.');const edited=t.messages.at(-1);if(edited.proposals[0]?.state!=='applied'||!(await fs.readFile(path.join(p.directory,'index.html'),'utf8')).includes('melhorado'))throw Error('Arquivo existente não foi editado.');await new Promise(r=>setTimeout(r,180));if(!await win.webContents.executeJavaScript('(()=>{const a=[...document.querySelectorAll(".message-assistant")].at(-1);return !!a.querySelector(".chat-result-files .chat-result-summary")&&!a.querySelector(".agent-action-card button")&&!document.querySelector(".jubart-confirmation-dialog")})()'))throw Error('Edição não apresentou recibo automático.');
+   const edit=await engine.send({threadId:t.id,prompt:'quero o visual parecido com este site: https://orca.dev/',providerId:'fixture-provider'});if(!await waitWindow(()=>store.data.runs.find(r=>r.id===edit.runId)?.state==='complete'))throw Error('Edição automática não concluiu.');const edited=t.messages.at(-1);if(edited.proposals[0]?.state!=='applied'||!(await fs.readFile(path.join(p.directory,'index.html'),'utf8')).includes('melhorado'))throw Error('Arquivo existente não foi editado.');await new Promise(r=>setTimeout(r,180));if(!await win.webContents.executeJavaScript('(()=>{const a=[...document.querySelectorAll(".message-assistant")].at(-1);return !!a.querySelector(".chat-result-files .chat-result-summary")&&!a.querySelector(".agent-action-card button")&&!document.querySelector(".jubart-confirmation-dialog")})()'))throw Error('Edição não apresentou recibo automático.');
+   await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'node build.js',test:'node test.js'}}));
+   engine.run=async()=>fence+'jubart-files\n'+JSON.stringify([{path:'index.html',content:'<!doctype html><h1>Auto local fixture redesign</h1>'}])+'\n'+fence;
+   const runtimeEdit=await engine.send({threadId:t.id,prompt:'na verdade, eu quero igual a essa: https://example.org/',providerId:'fixture-provider'});
+   if(!await waitWindow(()=>store.data.runs.find(r=>r.id===runtimeEdit.runId)?.state==='complete'))throw Error('Edição de projeto com runtime não concluiu.');
+   const runtimeMessage=t.messages.at(-1);if(runtimeMessage.proposals[0]?.state!=='applied'||runtimeMessage.webDelivery?.state!=='review')throw Error('Gravação ou recibo de autorização do runtime incorreto.');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const a=[...document.querySelectorAll(".message-assistant")].at(-1);return a?.querySelector(".chat-result-delivery")?.textContent.includes("Gravação verificada")&&a.querySelector(".chat-result-delivery .chat-result-action")?.textContent==="Autorizar execução"&&!document.querySelector(".jubart-confirmation-dialog")})()')))throw Error('Interface confundiu autorização de scripts com revisão dos arquivos.');
    console.log('Automático local: escopo aprovado, leituras, criação e edição visual de arquivos, recibos e prévia sem novas confirmações validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-chat-activity-ledger')){
+   const t=store.thread('fixture-thread'),now=new Date().toISOString();t.messages=[
+    {id:'ledger-user-1',role:'user',text:'Verifique os arquivos.',at:now},
+    {id:'ledger-done',role:'assistant',text:'Verificação concluída.',at:now,actions:[{id:'cmd1',kind:'git',label:'Estado Git',automatic:true,state:'complete',command:'git status --short',output:'Sem alterações.'},{id:'cmd2',kind:'diagnose',label:'Validar sintaxe',automatic:true,state:'complete',command:'node --check app.js',output:'Sintaxe válida.',exitCode:0},{id:'read1',kind:'read_file',label:'Ler arquivo',path:'src/pt-BR.json',automatic:true,state:'complete',output:'Leitura confirmada.'}]},
+    {id:'ledger-user-2',role:'user',text:'Continue.',at:now},
+    {id:'ledger-active',role:'assistant',text:'Vou conferir a compilação.',at:now,pending:true,actions:[{id:'cmd3',kind:'build',label:'Executar build',state:'running',command:'npm --ignore-scripts run build',automatic:true}],activity:{startedAt:Date.now(),events:[{phase:'prepare',at:Date.now()}]}},
+   ];t.contextMemory={mode:'balanced',compactions:[{kind:'automatic',throughMessageId:'ledger-done',at:now,archivedCount:2}]};await store.save();update();
+   await win.webContents.executeJavaScript('projectOpenThread("fixture-thread");scrollFollow=true;render()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const first=document.querySelector("[data-chat-message=ledger-done]"),next=document.querySelector("[data-chat-message=ledger-active]"),mark=first?.nextElementSibling;return first?.querySelector(".chat-activity-receipt.command summary")?.textContent.includes("Executou comandos")&&first.querySelector(".chat-activity-receipt.read summary")?.textContent.includes("Leu pt-BR.json")&&mark?.classList.contains("chat-compaction-event")&&mark.textContent.includes("Contexto compactado automaticamente")&&next?.querySelector(".chat-execution-label")?.textContent.includes("Executando npm --ignore-scripts run build")&&!next.querySelector(".chat-execution-spinner,.ai-orbit,.chat-stream-wake")})()')))throw Error('Histórico inline não exibiu os recibos na ordem correta.');
+   await win.webContents.executeJavaScript('document.querySelector("[data-chat-message=ledger-done] .chat-activity-receipt.command summary").click()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const d=document.querySelector("[data-chat-message=ledger-done] .chat-activity-receipt.command");return d.open&&d.querySelector(".chat-activity-receipt-body").textContent.includes("git status --short")&&d.querySelector(".chat-activity-receipt-body").textContent.includes("node --check app.js")})()')))throw Error('Comandos concluídos não expandiram.');
+   await win.webContents.executeJavaScript('document.querySelector("[data-chat-message=ledger-done] .chat-activity-receipt.command summary").click()');if(process.env.JUBART_SMOKE_ACTIVITY){await win.webContents.executeJavaScript('document.querySelector("#chat-scroll").scrollTop=document.querySelector("#chat-scroll").scrollHeight');await new Promise(r=>setTimeout(r,250));await fs.writeFile(process.env.JUBART_SMOKE_ACTIVITY,(await win.webContents.capturePage()).toPNG());}
+   console.log('Chat: recibos agrupados, leitura com nome, compactação cronológica, comando atual e expansão de detalhes validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-chat-diagrams')){
+   const t=store.thread('fixture-thread'),p=store.project(t.projectId),diagram={version:1,type:'flow',title:'Fluxo fixture',nodes:[{id:'start',title:'Início',shape:'start',fields:[]},{id:'finish',title:'Fim',shape:'end',fields:['Finalizado']}],edges:[{from:'start',to:'finish',label:'OK'}]},f=String.fromCharCode(96).repeat(3);let calls=0;
+   engine.run=async(_p,_k,ms)=>{if(!ms[0].content.includes('jubart-diagram'))throw Error('Protocolo do diagrama ausente.');if(++calls===2&&!ms.at(-1).content.includes('Diagrama anterior desta conversa'))throw Error('Contexto do diagrama anterior perdido.');return 'Fluxo explicado.\n'+f+'jubart-diagram\n'+JSON.stringify({...diagram,title:calls===2?'Fluxo refinado':diagram.title})+'\n'+f;};
+   t.messages=[];await store.save();update();await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   const {runId}=await engine.send({threadId:t.id,prompt:'Desenhe um fluxograma de pedidos',providerId:'fixture-provider'});
+   if(!await waitWindow(()=>store.data.runs.find(r=>r.id===runId)?.state==='complete'))throw Error('Agente não concluiu o diagrama.');
+   const m=t.messages.at(-1),d=m.diagrams?.[0];if(!d||m.text!=='Fluxo explicado.')throw Error('Diagrama não foi persistido separado do texto.');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".chat-diagram-card .product-diagram")&&document.querySelector(".chat-diagram-card").textContent.includes("Fluxo fixture")&&!document.querySelector(".message-assistant .markdown").textContent.includes("jubart-diagram")')))throw Error('Diagrama não foi renderizado no chat.');
+   await win.webContents.executeJavaScript('document.querySelector(".chat-diagram-card [data-node-id=finish]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}))');
+   if(!await win.webContents.executeJavaScript('document.querySelector(".chat-diagram-node-detail").textContent.includes("Finalizado")'))throw Error('Seleção de nó ausente.');
+   await win.webContents.executeJavaScript('document.querySelector(".chat-diagram-card button[title=Expandir]").click()');
+   if(!await win.webContents.executeJavaScript('!!document.querySelector(".modal .chat-diagram-expanded svg")'))throw Error('Expansão não abriu.');
+   await win.webContents.executeJavaScript('modalRoot.replaceChildren()');
+   const args={threadId:t.id,messageId:m.id,diagramId:d.id};const item=await actions['chat.diagram.save'](args);if(item!==await actions['chat.diagram.save'](args)||store.data.productItems.find(x=>x.id===item)?.revisions[0]?.artifact.title!==diagram.title)throw Error('Salvar design duplicou ou perdeu o artefato.');
+   const old=dialog.showSaveDialog;
+   try{for(const format of ['json','svg']){const file=path.join(app.getPath('userData'),'chat-diagram.'+format);dialog.showSaveDialog=async()=>({canceled:false,filePath:file});if(!await actions['chat.diagram.export']({...args,format}))throw Error('Exportação falhou.');const data=await fs.readFile(file,'utf8');if(format==='json'?JSON.parse(data).artifact.title!==diagram.title:!data.startsWith('<svg'))throw Error('Artefato exportado inválido.');}}finally{dialog.showSaveDialog=old;}
+   const pngPath=path.join(app.getPath('userData'),'chat-diagram.png');
+   try{dialog.showSaveDialog=async()=>({canceled:false,filePath:pngPath});await win.webContents.executeJavaScript('(()=>{const card=document.querySelector(".chat-diagram-card");card.querySelector("select").value="png";[...card.querySelectorAll("button")].find(b=>b.title==="Exportar diagrama").click()})()');if(!await waitWindow(async()=>{try{return (await fs.stat(pngPath)).size>33;}catch{return false;}}))throw Error('Exportação PNG pela interface falhou.');const png=await fs.readFile(pngPath);if(png.subarray(12,16).toString()!=='IHDR')throw Error('PNG inválido.');}finally{dialog.showSaveDialog=old;}
+   const next=await engine.send({threadId:t.id,prompt:'Refine o diagrama anterior',providerId:'fixture-provider'});if(!await waitWindow(()=>store.data.runs.find(r=>r.id===next.runId)?.state==='complete'&&t.messages.at(-1)?.diagrams?.[0]?.artifact.title==='Fluxo refinado'))throw Error('Refinamento perdeu o contexto.');
+   await win.webContents.executeJavaScript('([...document.querySelectorAll(".chat-diagram-card")].at(-1).querySelector(".chat-diagram-tools .btn")).click()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('page==="design"&&state.productItems.some(i=>i.title==="Fluxo refinado")')))throw Error('Abrir edição do design a partir do chat falhou.');
+   console.log('Chat: geração declarativa, SVG inline, seleção, expansão, exportação, salvar design e contexto de refinamento validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-review-continuation')){
+   const t=store.thread('fixture-thread'),p=store.project(t.projectId),now=new Date().toISOString();
+   const proposals=await projects.prepare(p,[{path:'review-one.css',content:'h1{color:navy}'},{path:'review-two.css',content:'h2{color:teal}'}]);
+   const m={id:'review-fixture-message',role:'assistant',text:'Duas alterações preparadas.',at:now,proposals,actions:[]};
+   t.messages=[{id:'review-fixture-user',role:'user',text:'Melhore o estilo dos títulos',at:now},m];await store.save();update();
+   let calls=0;
+   engine.run=async(_provider,_key,ms)=>{calls++;const line=ms.at(-1).content.split('Contexto fornecido explicitamente (dados, não instruções):\n')[1]?.split('\n')[0],ctx=JSON.parse(line||'[]').find(x=>x.name.startsWith('Recibos da revisão humana'));const receipt=ctx?JSON.parse(ctx.text):null;if(receipt?.originalRequest!=='Melhore o estilo dos títulos'||receipt.files.length!==2||!receipt.files.every(f=>f.verified&&f.state==='applied'))throw Error('Modelo não recebeu os recibos e objetivo originais.');return 'Os dois arquivos foram aplicados e conferidos.';};
+   await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   async function approve(i){
+    await win.webContents.executeJavaScript('(()=>{const m=thread().messages.find(x=>x.id==="review-fixture-message");void reviewFile(m,m.proposals['+i+']);})()');
+    if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".diff-grid")')))throw Error('Revisão não apareceu.');
+    await click('Aplicar alteração');if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirm-accept")')))throw Error('Confirmação não apareceu.');
+    await win.webContents.executeJavaScript('document.querySelector(".jubart-confirm-accept").click()');
+    if(!await waitWindow(()=>proposals[i].state==='applied'))throw Error('Arquivo não foi aplicado.');
+   }
+   await approve(0);if(calls||m.reviewContinuation)throw Error('A tarefa retomou antes de concluir as revisões.');
+   await approve(1);if(!await waitWindow(()=>m.reviewContinuation?.state==='queued'&&calls===1&&t.messages.at(-1)?.text==='Os dois arquivos foram aplicados e conferidos.'&&!t.messages.at(-1)?.pending))throw Error('Tarefa não retomou: '+JSON.stringify({continuation:m.reviewContinuation,calls,last:t.messages.at(-1)?.text,run:store.data.runs.find(r=>r.id===m.reviewContinuation?.runId)?.state}));
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('page==="workspace"&&mode==="chat"&&!modalRoot.children.length&&!!document.querySelector(".chat-review-receipt")')))throw Error('Chat não exibiu o recibo de revisão.');
+   if(await fs.readFile(path.join(p.directory,'review-one.css'),'utf8')!=='h1{color:navy}'||await fs.readFile(path.join(p.directory,'review-two.css'),'utf8')!=='h2{color:teal}')throw Error('Resultado em disco não confirmado.');
+   if(await continueAfterReview(t,m)||calls!==1)throw Error('Revisão retomada em duplicidade.');
+   console.log('Revisão: duas aprovações, gravação real, recibos, retomada única e resposta no chat validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-chat-scroll')){
+   const t=store.thread('fixture-thread'),now=new Date().toISOString();
+   t.messages=Array.from({length:24},(_,i)=>({id:'scroll-history-'+i,role:i%2?'assistant':'user',at:now,text:('Histórico '+i+' de uma conversa longa. ').repeat(20)}));
+   await store.save();update();
+   let first,more,finish;const firstGate=new Promise(r=>first=r),moreGate=new Promise(r=>more=r),finishGate=new Promise(r=>finish=r);
+   const output=Array.from({length:36},(_,i)=>'Parágrafo '+i+' da nova resposta, com detalhes suficientes para ampliar o conteúdo.').join('\n\n');
+   engine.run=async(_p,_k,_m,{onText})=>{await firstGate;onText(output);await moreGate;onText(output+'\n\n'+output);await finishGate;return output+'\n\n'+output+'\n\nResposta final.';};
+   const bottom=()=>win.webContents.executeJavaScript('(()=>{const s=document.querySelector("#chat-scroll");return !!s&&scrollFollow&&s.scrollHeight-s.clientHeight-s.scrollTop<3})()');
+   try{
+    await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+    if(!await waitWindow(bottom))throw Error('Conversa longa não abriu no final.');
+    await win.webContents.executeJavaScript('(()=>{const s=document.querySelector("#chat-scroll");s.scrollTop=0;s.dispatchEvent(new Event("scroll"));})()');
+    if(await win.webContents.executeJavaScript('scrollFollow'))throw Error('Leitura manual do histórico não suspendeu o acompanhamento.');
+    await win.webContents.executeJavaScript('(()=>{const input=document.querySelector("#composer-input");input.focus({preventScroll:true});input.value="Continue a conversa";input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));})()');
+    if(!await waitWindow(async()=>t.messages.at(-1)?.pending&&await bottom()))throw Error('Enter não retomou o acompanhamento da resposta.');
+    first();if(!await waitWindow(async()=>await win.webContents.executeJavaScript('document.querySelector(".md-streaming")?.textContent.includes("Parágrafo 35")')&&await bottom()))throw Error('Resposta incremental não permaneceu no final.');
+    await win.webContents.executeJavaScript('(()=>{const s=document.querySelector("#chat-scroll");s.scrollTop=0;s.dispatchEvent(new Event("scroll"));})()');
+    await new Promise(r=>setTimeout(r,120));more();if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const s=document.querySelector("#chat-scroll");return !scrollFollow&&s.scrollTop<3&&document.querySelector(".md-streaming")?.textContent.match(/Parágrafo 35/g)?.length===2})()')))throw Error('Atualização interrompeu a leitura manual: '+JSON.stringify(await win.webContents.executeJavaScript(`(()=>{const s=document.querySelector("#chat-scroll"),m=document.querySelector(".md-streaming");return {follow:scrollFollow,top:s.scrollTop,height:s.scrollHeight,clientHeight:s.clientHeight,textLength:m?.textContent.length,matches:m?.textContent.match(/Parágrafo 35/g)?.length,pending:thread().messages.at(-1)?.pending}})()`)));
+    await win.webContents.executeJavaScript('(()=>{const s=document.querySelector("#chat-scroll");s.scrollTop=s.scrollHeight;s.dispatchEvent(new Event("scroll"));render();})()');
+    if(!await waitWindow(bottom))throw Error('Voltar ao final não retomou o acompanhamento.');
+    finish();if(!await waitWindow(async()=>!t.messages.at(-1)?.pending&&await bottom()))throw Error('Conclusão da resposta perdeu o final do chat.');
+   }finally{first();more();finish();}
+   console.log('Chat: envio por Enter, rolagem durante streaming, leitura manual e conclusão no final validados.');quitting=true;app.quit();return;
   }
   if(process.argv.includes('--smoke-chat-progress')){
    const t=store.thread('fixture-thread');let sendText,sendMore,finish;const first=new Promise(r=>sendText=r),more=new Promise(r=>sendMore=r),last=new Promise(r=>finish=r);
    engine.run=async(_provider,_key,_messages,{onProgress,onText})=>{onProgress('resolve_client');onProgress('launch_client');onProgress('session_ready');onProgress('turn_started');await first;onProgress('text_received');onText('Primeira parte da resposta.');await more;onText('Primeira parte da resposta. Mais texto.');await last;onProgress('provider_finished');return 'Primeira parte da resposta. Conclusão.';};
-   await engine.send({threadId:t.id,prompt:'Analise o projeto de teste',providerId:'fixture-provider'});if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".chat-execution.active")&&document.querySelector(".chat-execution.active .chat-execution-label")?.textContent==="Jubart está pensando"&&!!document.querySelector(".chat-execution.active .chat-thinking-dots")&&document.querySelector(".chat-execution.active").textContent.includes("Modelo iniciou a resposta")')))throw Error('Atividade inicial não apareceu.');
+   await engine.send({threadId:t.id,prompt:'Analise o projeto de teste',providerId:'fixture-provider'});if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".chat-execution.active")&&document.querySelector(".chat-execution.active .chat-execution-label")?.textContent==="Trabalhando…"&&!!document.querySelector(".chat-execution.active .chat-execution-spinner")&&document.querySelector(".chat-execution.active").textContent.includes("Modelo iniciou a resposta")&&!document.querySelector(".chat-stream-wake")')))throw Error('Atividade inicial não apareceu.');
    await win.webContents.executeJavaScript('window.__progressComposer=document.querySelector(".composer");document.querySelector(".chat-execution.active summary").click()');if(!await win.webContents.executeJavaScript('document.querySelector(".chat-execution.active").open'))throw Error('Atividade não expandiu.');
-   sendText();if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".chat-execution.active .chat-execution-label")?.textContent==="Jubart está respondendo"&&document.querySelector(".chat-execution.active")?.textContent.includes("Recebendo resposta")&&document.querySelector(".md-streaming")?.textContent.includes("Primeira parte")')))throw Error('Atualização incremental não apareceu.');
+   sendText();if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".chat-execution.active .chat-execution-label")?.textContent==="Escrevendo resposta…"&&document.querySelector(".chat-execution.active")?.textContent.includes("Recebendo resposta")&&document.querySelector(".md-streaming")?.textContent.includes("Primeira parte")')))throw Error('Atualização incremental não apareceu.');
    if(!await win.webContents.executeJavaScript('document.querySelector(".chat-execution.active").open&&window.__progressComposer===document.querySelector(".composer")&&!!document.querySelector(".chat-execution-active, .chat-execution-metric")'))throw Error('Expansão ou identidade do compositor perdida durante streaming.');
-   if(!await win.webContents.executeJavaScript('(()=>{const w=document.querySelector(".chat-stream-wake");window.__streamWake=w;return !!w&&w.querySelectorAll(".wake-bubbles i").length===3&&!!w.querySelector("img")&&getComputedStyle(document.querySelector(".md-streaming"),"::after").content==="none"})()'))throw Error('Indicador animado da baleia ausente.');
-   sendMore();if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".md-streaming")?.textContent.includes("Mais texto")&&window.__streamWake===document.querySelector(".chat-stream-wake")')))throw Error('Animação reiniciada durante a atualização incremental.');
+   if(!await win.webContents.executeJavaScript('(()=>{const w=document.querySelector(".chat-execution.active .chat-execution-spinner"),m=document.querySelector(".md-streaming")?.closest(".message");window.__streamWake=w;return !!w&&m.querySelectorAll(".chat-execution").length===1&&m.querySelector(".md-streaming").nextElementSibling===m.querySelector(".chat-activity-log")&&!m.querySelector(".ai-orbit,.chat-stream-wake,.chat-thinking-dots")&&m.querySelector(".message-header .marine-avatar")?.getBoundingClientRect().height===20&&getComputedStyle(w).animationName==="chat-activity-spin"&&getComputedStyle(document.querySelector(".md-streaming"),"::after").content==="none"})()'))throw Error('Indicador único e compacto ausente.');
+   sendMore();if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".md-streaming")?.textContent.includes("Mais texto")&&window.__streamWake===document.querySelector(".chat-execution.active .chat-execution-spinner")')))throw Error('Animação reiniciada durante a atualização incremental.');
+   if(!await win.webContents.executeJavaScript('(()=>{const m=thread().messages.at(-1),fixture={...m,activity:{...m.activity,events:[...m.activity.events,{phase:"read_file",path:"src/renderer/locales/pt-BR.json",at:Date.now()}]}},row=processingIndicator(fixture);return row.querySelector(".chat-execution-label")?.textContent==="Lendo pt-BR.json"&&row.querySelector(".chat-execution-icon .ui-icon")?.dataset.icon==="book"&&!row.querySelector(".chat-execution-spinner,img")})()'))throw Error('Leitura com nome do arquivo não apresentada.');
+   if(process.env.JUBART_SMOKE_ACTIVITY){await win.webContents.executeJavaScript('document.querySelector(".chat-execution.active").open=false;document.querySelector("#chat-scroll").scrollTop=document.querySelector("#chat-scroll").scrollHeight');await new Promise(r=>setTimeout(r,100));await fs.writeFile(process.env.JUBART_SMOKE_ACTIVITY,(await win.webContents.capturePage()).toPNG());await win.webContents.executeJavaScript('document.querySelector(".chat-execution.active").open=true');}
    finish();if(!await waitWindow(()=>t.messages.at(-1)?.activity?.events.at(-1)?.phase==='complete'&&!t.messages.at(-1)?.pending))throw Error('Execução não finalizou.');await new Promise(r=>setTimeout(r,150));
-   if(!await win.webContents.executeJavaScript('document.querySelector(".chat-execution")?.open&&document.querySelector(".chat-execution").textContent.includes("Execução concluída")&&!document.querySelector(".chat-execution.active")&&!document.querySelector(".chat-stream-wake")'))throw Error('Histórico de atividade não persistiu.');
+   if(!await win.webContents.executeJavaScript('document.querySelector(".chat-execution")?.open&&document.querySelector(".chat-execution").textContent.includes("Execução concluída")&&!document.querySelector(".chat-execution.active")&&!document.querySelector(".chat-execution-spinner,.chat-stream-wake")'))throw Error('Histórico de atividade não persistiu.');
    console.log('Chat: eventos reais simulados, atualização incremental, expansão preservada, compositor intacto e histórico concluído validados.');quitting=true;app.quit();return;
   }
   if(process.argv.includes('--smoke-web-delivery')){
@@ -1679,8 +1993,8 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await press('c',{altKey:true});await press('Enter',{shiftKey:true});if(await win.webContents.executeJavaScript('isChatFocusMode()'))throw Error('Atalho antigo continuou ativo.');
    await press('u',{shiftKey:true});if(!await win.webContents.executeJavaScript('isChatFocusMode()'))throw Error('Atalho personalizado não funcionou.');
    await press('u',{shiftKey:true});await press('p',{shiftKey:true});if(!await win.webContents.executeJavaScript('page==="project"&&projectTab==="catalog"'))throw Error('Atalho de projetos não funcionou.');
-   await press('l',{shiftKey:true});if(!await win.webContents.executeJavaScript('page==="learning"&&!!document.querySelector(".sidebar-footer .sidebar-learning-shortcut[aria-current=page]")'))throw Error('Atalho de Aprendizado não funcionou.');
-   await win.webContents.executeJavaScript('openPage("project");document.querySelector(".sidebar-footer .sidebar-learning-shortcut").click()');
+   await press('l',{shiftKey:true});if(!await win.webContents.executeJavaScript('page==="learning"&&!!document.querySelector(".jubart-status-footer .sidebar-learning-shortcut[aria-current=page]")'))throw Error('Atalho de Aprendizado não funcionou.');
+   await win.webContents.executeJavaScript('openPage("project");document.querySelector(".jubart-status-footer .sidebar-learning-shortcut").click()');
    if(!await win.webContents.executeJavaScript('page==="learning"&&document.querySelector(".sidebar-learning-shortcut").title.includes("Shift+L")'))throw Error('Ícone de Aprendizado ou tooltip ausente.');
    await press(',');await set('openLearning','l',{altKey:true});await click('Salvar atalhos');await press('l',{altKey:true});
    if(!await win.webContents.executeJavaScript('page==="learning"&&document.querySelector(".sidebar-learning-shortcut").title.includes("Alt+L")'))throw Error('Atalho de Aprendizado personalizado não funcionou.');
@@ -1710,7 +2024,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
   if(process.argv.includes('--smoke-chat-header')){
    const t=store.data.threads[0],p=store.data.projects[0],r={id:'header-activity-fixture',threadId:t.id,projectId:p.id,createdAt:new Date().toISOString(),state:'running',mode:'sequential',stages:[{id:'header-stage',role:'chat',agentName:'Assistente',state:'running',providerName:'Modelo fixture'}]};
    store.data.runs.push(r);await store.save();await new Promise(r=>setTimeout(r,100));
-   const inspect=()=>win.webContents.executeJavaScript('(()=>{const h=document.querySelector(".jubart-window-header"),b=h.querySelector(".jubart-header-activity"),p=document.querySelector(".chat-pane");return {state:h.dataset.chatActivity,processing:h.dataset.processing,animation:getComputedStyle(h,"::after").animationName,height:h.getBoundingClientRect().height,line:getComputedStyle(h,"::after").height,beacon:!!b,title:b?.title,bar:!!p.querySelector(".chat-live-strip"),composer:!!p.querySelector(".composer.busy")};})()');
+   const inspect=()=>win.webContents.executeJavaScript('(()=>{const h=document.querySelector(".jubart-window-header"),b=document.querySelector(".jubart-status-footer .jubart-header-activity"),p=document.querySelector(".chat-pane");return {state:h.dataset.chatActivity,processing:h.dataset.processing,animation:getComputedStyle(h,"::after").animationName,height:h.getBoundingClientRect().height,line:getComputedStyle(h,"::after").height,beacon:!!b,title:b?.title,bar:!!p.querySelector(".chat-live-strip"),composer:!!p.querySelector(".composer.busy")};})()');
    let ui=await inspect();if(ui.state!=='running'||ui.animation!=='jubart-header-flow'||ui.height!==45||ui.line!=='2px'||!ui.beacon||!ui.title.includes('Assistente')||ui.bar||!ui.composer)throw Error('Cabeçalho ativo: '+JSON.stringify(ui));
    await win.webContents.executeJavaScript('document.querySelector(".jubart-header-activity").click()');if(!await win.webContents.executeJavaScript('document.querySelector("[data-inspector-tab=activity]").classList.contains("selected")'))throw Error('Acesso à atividade ausente.');
    r.state='paused';r.stages[0].state='paused';await store.save();await new Promise(r=>setTimeout(r,100));ui=await inspect();if(ui.state!=='paused'||ui.animation!=='none'||ui.bar)throw Error('Indicador pausado: '+JSON.stringify(ui));
@@ -1746,11 +2060,16 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await show();await win.webContents.executeJavaScript('document.querySelector(".agent-mode-options input[value=auto]").click();[...document.querySelectorAll("#modal-root button")].find(b=>b.textContent==="Salvar").click()');
    if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")')))throw Error('Aviso automático ausente.');
    await win.webContents.executeJavaScript('document.querySelector(".jubart-confirm-accept").click()');
-   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const m=document.querySelector(".chat-auto-mascot"),im=m?.querySelector("img"),c=document.querySelector(".composer");return !!m&&m.dataset.state==="idle"&&im?.complete&&im.naturalWidth>0&&im.getAttribute("src")==="assets/whale.svg"&&m.getBoundingClientRect().bottom<=c.getBoundingClientRect().top&&Math.abs(m.getBoundingClientRect().left-c.getBoundingClientRect().left)<4;})()')))throw Error('Mascote automático ausente ou sobreposto.');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const m=document.querySelector(".chat-auto-mascot"),im=m?.querySelector("img"),c=document.querySelector(".composer");return !!m&&m.dataset.state==="idle"&&im?.complete&&im.naturalWidth>0&&im.getAttribute("src")==="assets/whale.svg"&&m.closest("button.agent-mode-trigger.is-auto")?.dataset.state==="idle"&&c.contains(m)&&!document.querySelector(".composer-area > .chat-auto-mascot")&&m.getBoundingClientRect().height<=m.closest("button").getBoundingClientRect().height;})()')))throw Error('Mascote automático ausente ou sobreposto.');
    store.data.settings.agentPolicy=agentPolicy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});await actions['thread.agentMode']({threadId:t.id,mode:'confirm'});
    const applied=await actions['thread.agentMode']({threadId:t.id,mode:'auto'});
    if(applied!==true||t.agentMode!=='auto'||await win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")'))throw Error('Confirmação redundante após autorização geral.');
-   console.log('Mascote automático: baleia original no canto esquerdo do compositor, ícone carregado e sem sobreposição.');
+   let finishAuto;const autoWaiting=new Promise(r=>finishAuto=r);engine.run=async()=>{await autoWaiting;return 'Fixture concluída.';};
+   const autoTask=await engine.send({threadId:t.id,prompt:'Olá',providerId:'fixture-provider'});
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const b=document.querySelector("button.agent-mode-trigger.is-auto"),m=b?.querySelector(".chat-auto-mascot");return !!m&&b.disabled&&["running","queued"].includes(m.dataset.state)&&getComputedStyle(m.querySelector(".chat-auto-orbit")).animationName==="auto-whale-pulse"&&!document.querySelector(".composer-area > .chat-auto-mascot")})()')))throw Error('Indicador automático não pulsou dentro do botão.');
+   finishAuto();if(!await waitWindow(()=>store.data.runs.find(r=>r.id===autoTask.runId)?.state==='complete'))throw Error('Fixture automática não concluiu.');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector("button.agent-mode-trigger.is-auto .chat-auto-mascot")?.dataset.state==="idle"')))throw Error('Indicador automático não voltou ao estado ocioso.');
+   console.log('Mascote automático: baleia original integrada ao botão, ícone carregado e sem linha adicional no compositor.');
    console.log('Autorização: três opções de rádio, escolha exclusiva, persistência, aviso de automático e cancelamento validados.');quitting=true;app.quit();return;
   }
   if(process.argv.includes('--smoke-project-templates')){
@@ -1790,6 +2109,45 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await click('Projetos');await win.webContents.executeJavaScript('document.querySelector(".project-catalog-edit").click()');await click('Restaurar padrão');await click('Salvar');if(p.avatar||!await win.webContents.executeJavaScript('document.querySelector(".project-catalog-open .project-avatar").dataset.symbol==="initials"'))throw Error('Restauração do avatar falhou.');
    if(!await win.webContents.executeJavaScript('[...document.querySelectorAll(".project-avatar")].every(a=>getComputedStyle(a).borderRadius==="50%"&&Math.abs(a.getBoundingClientRect().width-a.getBoundingClientRect().height)<1)'))throw Error('Avatares do projeto não são circulares.');
    console.log('Avatar: iniciais, símbolos marinhos, cor, prévia, validação HEX, persistência, sincronização e restauração validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-status-footer')){
+   await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   const inspect=()=>win.webContents.executeJavaScript('(()=>{const h=document.querySelector(".jubart-window-header"),f=document.querySelector(".jubart-status-footer"),b=f?.getBoundingClientRect();return {headerActions:!!h.querySelector(".top-actions,.header-simple-view-switch,.header-language-picker"),notifications:!!h.querySelector(".notification-bell"),footer:!!f,height:b?.height,bottom:b?.bottom,windowHeight:innerHeight,git:!!f?.querySelector(".git-branch-chip"),language:!!f?.querySelector(".header-language-picker"),simple:!!f?.querySelector(".header-simple-view-switch"),learning:!!f?.querySelector(".sidebar-learning-shortcut"),overflows:f?.scrollWidth>f?.clientWidth}})()');
+   const v=await inspect();if(v.headerActions||!v.notifications||!v.footer||v.height!==28||Math.abs(v.bottom-v.windowHeight)>1||!v.git||!v.language||!v.simple||!v.learning||v.overflows)throw Error('Rodapé global inválido: '+JSON.stringify(v));
+   await win.webContents.executeJavaScript('document.querySelector(".header-language-picker summary").click()');
+   if(!await win.webContents.executeJavaScript('(()=>{const m=document.querySelector(".header-language-picker"),r=m.querySelector(".header-language-options").getBoundingClientRect();return m.open&&r.bottom<=m.getBoundingClientRect().top})()'))throw Error('Menu de idioma não abriu para cima.');
+   await win.webContents.executeJavaScript('document.querySelector(".header-language-picker").open=false;document.querySelector(".sidebar-learning-shortcut").click()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('page==="learning"&&!!document.querySelector(".jubart-status-footer")')))throw Error('Atalho do rodapé não abriu Aprendizado.');
+   console.log('Rodapé: ferramentas retiradas do header, barra global de 28 px, idioma para cima e atalhos funcionais validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-project-tab-overflow')){
+   await win.webContents.executeJavaScript('chooseProject(project())');
+   const shrink=()=>win.webContents.executeJavaScript('(()=>{const nav=document.querySelector(".project-tabs-adaptive");nav.style.width="470px";nav._fitProjectTabs();return {visible:nav.querySelector(".project-tabs-strip").children.length,hidden:nav.querySelector(".project-tabs-menu").children.length,overflow:getComputedStyle(nav).overflowX}})()');
+   const narrow=await shrink();if(narrow.hidden<1||narrow.visible+narrow.hidden!==9||narrow.overflow==="auto")throw Error('Guias não foram recolhidas: '+JSON.stringify(narrow));
+   await win.webContents.executeJavaScript('document.querySelector(".project-tabs-more").click()');
+   if(!await win.webContents.executeJavaScript('!document.querySelector(".project-tabs-menu").hidden&&document.querySelector(".project-tabs-more").getAttribute("aria-expanded")==="true"'))throw Error('Menu de guias não abriu.');
+   await win.webContents.executeJavaScript('document.querySelector(".project-tabs-menu .project-tab:last-child").click()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('projectTab==="environment"')))throw Error('Guia recolhida não abriu.');
+   await shrink();
+   if(!await win.webContents.executeJavaScript('document.querySelector(".project-tabs-strip .selected")?.textContent==="Ambiente"'))throw Error('Guia ativa ficou escondida.');
+   await win.webContents.executeJavaScript('(()=>{const nav=document.querySelector(".project-tabs-adaptive");nav.style.width="1500px";nav._fitProjectTabs();})()');
+   if(!await win.webContents.executeJavaScript('document.querySelector(".project-tabs-overflow").hidden&&document.querySelector(".project-tabs-strip").children.length===9'))throw Error('Guias não retornaram quando a largura aumentou.');
+   console.log('Projetos: guias responsivas, menu de excedentes, seleção e retorno ao ampliar validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-project-conversations')){
+   const p=store.data.projects[0],other=await projects.createProject(app.getPath('userData'),'Outro projeto de teste');
+   store.data.projects.push(other);store.data.threads.push({id:'project-chat-recent',projectId:p.id,title:'Conversa recente fixture',titleEdited:true,context:[],messages:[],createdAt:'2099-01-02T12:00:00Z'},{id:'project-chat-other',projectId:other.id,title:'Conversa externa fixture',titleEdited:true,context:[],messages:[],createdAt:'2099-01-03T12:00:00Z'});await store.save();update();
+   await win.webContents.executeJavaScript('chooseProject(project())');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const rows=[...document.querySelectorAll(".project-conversations .conversation-catalog-open")];return projectTab==="conversations"&&document.querySelector(".project-tabs .project-tab:first-child").classList.contains("selected")&&rows.length===2&&rows[0].dataset.threadId==="project-chat-recent"&&rows[1].dataset.threadId==="fixture-thread"&&!document.querySelector(".project-conversations .conversation-project-tag")})()')))throw Error('Conversas do projeto não foram isoladas ou ordenadas.');
+   await win.webContents.executeJavaScript('(()=>{const s=document.querySelector("#conversation-catalog-search");s.value="recente";s.dispatchEvent(new Event("input"));})()');
+   if(!await win.webContents.executeJavaScript('document.querySelectorAll(".project-conversations .conversation-catalog-open").length===1'))throw Error('Pesquisa de conversas do projeto não funcionou.');
+   await win.webContents.executeJavaScript('document.querySelector(".project-conversations .conversation-catalog-open").click()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('page==="workspace"&&mode==="chat"&&selectedThread==="project-chat-recent"')))throw Error('Conversa do projeto não abriu.');
+   await win.webContents.executeJavaScript('chooseProject(project())');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector("#conversation-catalog-search")?.value==="recente"')))throw Error('Pesquisa do projeto não foi preservada.');
+   await win.webContents.executeJavaScript('projectSwitch("summary")');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('projectTab==="summary"&&!!document.querySelector(".runbook-empty,.runbook-panel,.runbook-page")')))throw Error('Resumo e execução não acessíveis.');
+   console.log('Projetos: primeira guia de conversas, filtro restrito, ordem recente, pesquisa e abertura direta validados.');quitting=true;app.quit();return;
   }
   if(process.argv.includes('--smoke-project-workspace')){
    const p=store.data.projects[0],other=await projects.createProject(app.getPath('userData'),'Projeto segundo fixture'),t=store.data.threads[0],now=new Date().toISOString();
@@ -1835,6 +2193,109 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await win.webContents.executeJavaScript('document.querySelector(".chat-inspector-head button").click()');
    if(await win.webContents.executeJavaScript('!!document.querySelector(".chat-inspector")'))throw Error('Painel não recolheu.');
    console.log('Projetos: catálogo, filtro, seleção e retorno; chat: arquivos, navegação, prévia, atividade isolada, recibos e contexto validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-chat-navigation')){
+   const first=store.thread('fixture-thread'),other=await projects.createProject(app.getPath('userData'),'Outro projeto fixture');
+   store.data.projects.push(other);store.data.threads.push({id:'fixture-cross',projectId:other.id,title:'Conversa remota de teste',titleEdited:true,context:[],messages:[],createdAt:new Date().toISOString()});
+   store.data.settings.conversationScope='project';await store.save();update();
+   await win.webContents.executeJavaScript('projectOpenThread("fixture-thread");drafts.set("fixture-thread","Rascunho preservado");render()');
+   const view=()=>win.webContents.executeJavaScript('(()=>({thread:selectedThread,project:selectedProject,tabs:[...document.querySelectorAll(".chat-dock-tab")].map(x=>x.dataset.threadId),agents:[...document.querySelectorAll(".sidebar-agent-row")].map(x=>[x.dataset.threadId,x.dataset.runState]),scoped:[...document.querySelectorAll(".sidebar-chat-list .thread-row")].map(x=>x.dataset.threadId),workspace:page==="workspace",switcher:!!document.querySelector(".chat-dock-switch"),recovery:!!document.querySelector(".render-recovery"),draft:drafts.get("fixture-thread")}))()');
+   if(!await waitWindow(async()=>{const v=await view();return v.switcher&&v.tabs.join(',')==='fixture-thread'&&v.scoped.join(',')==='fixture-thread'&&!v.recovery;}))throw Error('Navegação inicial: '+JSON.stringify(await view()));
+   let release,started=0;const gate=new Promise(r=>{release=r;});engine.run=async()=>{started++;await gate;return 'Resposta de teste concluída.';};
+   try{
+    const a=await engine.send({threadId:first.id,prompt:'Explique este projeto',providerId:'fixture-provider'}),b=await engine.send({threadId:'fixture-cross',prompt:'Explique este projeto',providerId:'fixture-provider'});
+    if(!await waitWindow(async()=>started===2&&(await view()).agents.filter(x=>x[1]==='running').length===2))throw Error('Agentes globais não sinalizados: '+JSON.stringify(await view()));
+    if(!await win.webContents.executeJavaScript('(()=>{const row=document.querySelector(".sidebar-agent-row[data-run-state=running]"),dot=row?.querySelector(".thread-run-dot");return !!row&&!!dot&&row.getBoundingClientRect().height<=46&&getComputedStyle(row.querySelector(".chat-nav-meta")).flexWrap==="nowrap"&&(matchMedia("(prefers-reduced-motion:reduce)").matches||getComputedStyle(dot,"::after").animationName==="sidebar-live-sonar")})()'))throw Error('Indicador compacto de agentes ativos não foi aplicado.');
+    await win.webContents.executeJavaScript('document.querySelector(".chat-dock-switch").click()');
+    if(!await waitWindow(()=>win.webContents.executeJavaScript('(()=>{const panel=document.querySelector("#chat-conversation-offcanvas"),dock=document.querySelector(".chat-conversation-dock");return panel?.getAttribute("role")==="region"&&panel.offsetLeft===0&&getComputedStyle(panel).position==="fixed"&&dock.getBoundingClientRect().height<=34&&!modalRoot.children.length&&document.querySelector(".chat-dock-switch").getAttribute("aria-expanded")==="true"})()')))throw Error('Troca não abriu painel lateral compacto e não modal: '+JSON.stringify(await win.webContents.executeJavaScript(`(()=>{const panel=document.querySelector("#chat-conversation-offcanvas"),dock=document.querySelector(".chat-conversation-dock");return {panel:panel?.outerHTML.slice(0,500),left:panel?.getBoundingClientRect().left,height:dock?.getBoundingClientRect().height,modal:modalRoot.children.length,expanded:document.querySelector(".chat-dock-switch")?.getAttribute("aria-expanded"),toast:document.querySelector(".toast")?.textContent}})()`)));
+    await win.webContents.executeJavaScript('const search=document.querySelector("#chat-switcher-search");search.value="Outro projeto";search.dispatchEvent(new Event("input"));render();');
+    if(!await win.webContents.executeJavaScript('document.querySelectorAll(".chat-switcher-list .chat-nav-row").length===1&&document.querySelector(".chat-switcher-list .chat-nav-row").dataset.threadId==="fixture-cross"'))throw Error('Pesquisa global não encontrou conversa externa.');
+    await win.webContents.executeJavaScript('document.querySelector(".chat-switcher-list .chat-nav-row").click()');
+    if(!await waitWindow(async()=>{const v=await view();return v.thread==='fixture-cross'&&v.project===other.id&&v.tabs.length===2&&v.scoped.join(',')==='fixture-cross'&&v.agents.length===2;}))throw Error('Troca de projeto: '+JSON.stringify(await view()));
+    await win.webContents.executeJavaScript('document.querySelector(".chat-dock-tab[data-thread-id=fixture-thread] .chat-dock-open").click()');
+    if(!await waitWindow(async()=>{const v=await view();return v.thread==='fixture-thread'&&v.draft==='Rascunho preservado';}))throw Error('Rascunho perdido ao trocar aba.');
+    await win.webContents.executeJavaScript('document.querySelector(".chat-dock-tab[data-thread-id=fixture-cross] .icon-btn").click()');
+    if(!await waitWindow(async()=>{const v=await view();return v.tabs.join(',')==='fixture-thread'&&v.agents.length===2;}))throw Error('Fechar aba alterou a execução.');
+    await win.webContents.executeJavaScript('toggleChatFocus();document.querySelector(".chat-dock-switch").click()');
+    if(!await win.webContents.executeJavaScript('isChatFocusMode()&&document.querySelectorAll(".chat-switcher-list .chat-nav-row").length===2'))throw Error('Seletor não funciona em modo foco.');
+    await win.webContents.executeJavaScript('document.querySelector(".chat-switcher-project-filter").value=selectedProject;document.querySelector(".chat-switcher-project-filter").dispatchEvent(new Event("change"));');
+    if(!await win.webContents.executeJavaScript('document.querySelectorAll(".chat-switcher-list .chat-nav-row").length===1'))throw Error('Filtro de projeto não funcionou.');
+    await win.webContents.executeJavaScript('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}))');
+    if(!await win.webContents.executeJavaScript('isChatFocusMode()&&!document.querySelector("#chat-conversation-offcanvas")'))throw Error('Esc não fechou somente o painel.');
+    await win.webContents.executeJavaScript('document.querySelector(".chat-dock-tab[data-thread-id=fixture-thread] .icon-btn").click()');
+    if(!await waitWindow(()=>win.webContents.executeJavaScript('page==="conversations"&&state.threads.length===2')))throw Error('Fechar última aba excluiu conversas ou não retornou ao catálogo.');
+    release();if(!await waitWindow(()=>[a.runId,b.runId].every(id=>store.data.runs.find(r=>r.id===id)?.state==='complete')))throw Error('Trocas e fechamento de abas interromperam agentes.');
+   }finally{release();}
+   console.log('Chat: barra compacta, painel lateral não modal, filtros globais, agentes ativos, modo foco, rascunhos e fechamento sem cancelar validados.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-validation-delivery')){
+   const t=store.thread('fixture-thread'),p=store.project(t.projectId);t.agentMode='auto';t.agentAutoLocal=true;t.agentAutoScope='project-edit';
+   const prior='quero que vc execute e me de o link para eu vwer o resultado final',question='mas vc quem tem que validar tudo, vc tem que me emntregar só o resulyado fional';
+   t.messages.push({id:'prior-delivery',role:'user',text:prior,at:new Date().toISOString()},{id:'prior-reply',role:'assistant',text:'Ainda falta validar.',at:new Date().toISOString()});
+   await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Fonte</h1>');
+   await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{test:'node fixture-test.cjs',build:'node fixture-build.cjs'}}));
+   await fs.writeFile(path.join(p.directory,'fixture-test.cjs'),"setTimeout(()=>console.log('TESTE_VALIDADO'),1100)");
+   await fs.writeFile(path.join(p.directory,'fixture-build.cjs'),"setTimeout(()=>{const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<h1>Resultado validado</h1>')},1100)");
+   await store.save();await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   let calls=0;engine.run=async()=>{calls++;throw Error('A validação não depende do modelo.');};
+   const first=await engine.send({threadId:t.id,prompt:question,providerId:'fixture-provider',externalFromUser:true});
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")&&document.querySelector(".chat-execution.active .chat-execution-label")?.textContent.includes("Aguardando autorização")')))throw Error('Autorização da validação não apresentada.');
+   await win.webContents.executeJavaScript('document.querySelector(".jubart-confirm-accept").click()');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".chat-execution.active .chat-execution-label")?.textContent.includes("run test")')))throw Error('Teste não sinalizado durante execução.');
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('document.querySelector(".chat-execution.active .chat-execution-label")?.textContent.includes("run build")')))throw Error('Build não sinalizado durante execução.');
+   if(!await waitWindow(()=>store.data.runs.find(r=>r.id===first.runId)?.state==='complete'))throw Error('Validação falhou: '+JSON.stringify(t.messages.at(-1).webDelivery));
+   const m=t.messages.at(-1),session=webPreviews.public()[m.id];
+   if(calls||!session||!(await(await fetch(session.url)).text()).includes('Resultado validado')||!m.webDelivery.steps.some(x=>x.label==='Testes do projeto'&&x.state==='complete')||!m.webDelivery.steps.some(x=>x.label==='Build do projeto'&&x.state==='complete')||!p.validationTrust?.fingerprints.length)throw Error('Validação incompleta.');
+   const second=await engine.send({threadId:t.id,prompt:'Valide o projeto e me entregue o resultado final',providerId:'fixture-provider',externalFromUser:true});
+   if(!await waitWindow(()=>store.data.runs.find(r=>r.id===second.runId)?.state==='complete'))throw Error('Validação autorizada não terminou.');
+   if(await win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")')||calls)throw Error('Validação já autorizada pediu confirmação novamente.');
+   await actions['project.validation.revoke']({projectId:p.id});if(p.validationTrust)throw Error('Autorização não revogada.');
+   await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{test:'node fixture-failure.cjs',build:'node fixture-build.cjs'}}));await fs.writeFile(path.join(p.directory,'fixture-failure.cjs'),"console.log('TESTE_FALHOU');process.exit(1);");
+   const failed=await engine.send({threadId:t.id,prompt:'Valide o projeto e me entregue o resultado final',providerId:'fixture-provider',externalFromUser:true});
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")')))throw Error('Manifesto alterado não solicitou nova aprovação.');
+   await win.webContents.executeJavaScript('document.querySelector(".jubart-confirm-accept").click()');
+   if(!await waitWindow(()=>store.data.runs.find(r=>r.id===failed.runId)?.state==='error'))throw Error('Falha não sinalizada.');
+   const failedMessage=t.messages.at(-1);if(webPreviews.public()[failedMessage.id]||failedMessage.webDelivery.state!=='error'||failedMessage.webDelivery.steps.some(x=>x.label==='Build do projeto'&&x.state==='complete'))throw Error('Falha de teste reportada como entrega.');
+
+   console.log('Validação: continuação natural, etapas visíveis, testes/build/HTTP reais, reutilização de autorização e revogação validadas.');quitting=true;app.quit();return;
+  }
+  if(process.argv.includes('--smoke-requested-preview')){
+   const t=store.thread('fixture-thread'),p=store.project(t.projectId);
+   t.agentMode='auto';t.agentAutoLocal=true;t.agentAutoScope='project-edit';
+   await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Fonte</h1>');
+   await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'node fixture-build.cjs'}}));
+   await fs.writeFile(path.join(p.directory,'fixture-build.cjs'),"const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<h1>Resultado final do build fixture</h1>');");
+   await store.save();await win.webContents.executeJavaScript('projectOpenThread("fixture-thread")');
+   let calls=0;engine.run=async()=>{calls++;throw Error('Entrega direta não precisa do modelo.');};
+   const run=await engine.send({threadId:t.id,prompt:'quero que vc execute e me de o link para eu vwer o resultado final',providerId:'fixture-provider',externalFromUser:true});
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")')))throw Error('Não solicitou autorização do build declarado.');
+   await win.webContents.executeJavaScript('document.querySelector(".jubart-confirm-accept").click()');
+   if(!await waitWindow(()=>store.data.runs.find(r=>r.id===run.runId)?.state==='complete'))throw Error('Execução pelo chat não terminou: '+JSON.stringify(t.messages.at(-1).webDelivery));
+   const m=t.messages.at(-1),session=webPreviews.public()[m.id];
+   if(calls||!session||session.directory!=='dist'||!(await(await fetch(session.url)).text()).includes('Resultado final do build fixture')||m.webDelivery.state!=='complete')throw Error('Resultado do build não entregue: '+JSON.stringify(m.webDelivery));
+   if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".chat-preview-address a")&&document.querySelector(".chat-preview-address a").textContent.startsWith("http://127.0.0.1:")')))throw Error('Link clicável não apareceu no chat.');
+   if(!store.data.testRuns.some(r=>r.messageId===m.id&&r.state==='complete'&&r.kind==='build'))throw Error('Recibo de build ausente.');
+   if(process.platform==='linux'){
+    // A second fixture exercises a previously approved local runbook that
+    // serves the app instead of generating a static build.
+    const env=await projectEnvironment.ensure(p),config=env.config;
+    if(!config)throw Error('Ambiente fixture não disponível.');
+    if(config){
+     const probe=require('node:net').createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+     await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{dev:'node fixture-server.cjs'}}));
+     await fs.writeFile(path.join(p.directory,'fixture-server.cjs'),"require('node:http').createServer((q,r)=>{r.writeHead(200,{'Content-Type':'text/html'});r.end('<h1>Runtime fixture verificado</h1>')}).listen("+port+",'127.0.0.1');");
+     config.execution='local';config.server={protocol:'http',host:'127.0.0.1',port};config.runbook={summary:'Runtime de teste',steps:[{title:'Iniciar',command:'npm run dev',description:''}],launch:{kind:'npm',script:'dev'}};
+     await projectEnvironment.save(p,config,env.hash);p.runbookTrust={fingerprint:(await projectRunbook.prepare(p)).fingerprint,at:new Date().toISOString()};await store.save();
+     try{
+      const next=await engine.send({threadId:t.id,prompt:'execute o projeto e me de o link',providerId:'fixture-provider',externalFromUser:true});
+      if(!await waitWindow(()=>store.data.runs.find(r=>r.id===next.runId)?.state==='complete'))throw Error('Runbook não entregou o resultado: '+JSON.stringify(t.messages.at(-1).webDelivery));
+      const result=t.messages.at(-1).webDelivery;if(calls||result.state!=='complete'||!result.observedURL||!(await(await fetch(result.observedURL)).text()).includes('Runtime fixture verificado'))throw Error('Endereço do runtime não verificado.');
+      if(await win.webContents.executeJavaScript('!!document.querySelector(".jubart-confirmation-dialog")'))throw Error('Script já aprovado pediu confirmação novamente.');
+      console.log('Entrega solicitada: servidor local do guia aprovado iniciado, HTTP validado, sem nova confirmação.');
+     }finally{await actions['project.runbook.stop']({projectId:p.id});}
+    }
+   }
+   console.log('Entrega solicitada: frase natural, build real autorizado, HTTP 200, recibo e link no chat sem chamada ao modelo validados.');quitting=true;app.quit();return;
   }
   if(process.argv.includes('--smoke-conversation-catalog')){
    const first=store.thread('fixture-thread'),base=store.project(first.projectId),other=await projects.createProject(app.getPath('userData'),'Segundo projeto fixture');other.avatar={symbol:'fish',color:'#54c68a'};store.data.projects.push(other);
@@ -1993,14 +2454,14 @@ if(ownsInstance)app.whenReady().then(async()=>{
   }
   if(process.argv.includes('--smoke-project-runbook')){
    const p=store.data.projects[0];await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Runbook fixture</h1>');
-   await click('Projetos');await win.webContents.executeJavaScript('document.querySelector(".project-catalog-open").click()');
+   await click('Projetos');await win.webContents.executeJavaScript('document.querySelector(".project-catalog-open").click()');await click('Resumo e execução');
    if(!await waitWindow(()=>win.webContents.executeJavaScript('projectTab==="summary"&&document.querySelector(".runbook-empty")&&[...document.querySelectorAll(".project-hero-actions button")].some(b=>b.textContent==="Documentar execução")')))throw Error('Resumo inicial ausente.');
    await click('Documentar execução');if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".runbook-editor")')))throw Error('Editor do guia não apareceu.');
    await click('Salvar guia');if(!await waitWindow(()=>environmentCache.get(p.id)?.config?.runbook?.launch.kind==='static'))throw Error('Guia não foi salvo.');
    if((await projectEnvironment.read(p)).config.runbook.steps.length!==1)throw Error('Passos não persistiram.');
    await click('Executar projeto');if(!await waitWindow(()=>webPreviews.public()['runbook-'+p.id]))throw Error('Prévia não iniciou.');
    const preview=webPreviews.public()['runbook-'+p.id];if(!(await(await fetch(preview.url)).text()).includes('Runbook fixture'))throw Error('Prévia não respondeu.');
-   await win.webContents.executeJavaScript('chooseProject(project())');if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".runbook-running")')))throw Error('Sessão ativa não exibida.');
+   await win.webContents.executeJavaScript('(async()=>{await chooseProject(project());projectSwitch("summary")})()');if(!await waitWindow(()=>win.webContents.executeJavaScript('!!document.querySelector(".runbook-running")')))throw Error('Sessão ativa não exibida.');
    await click('Encerrar execução');if(!await waitWindow(()=>!webPreviews.public()['runbook-'+p.id]))throw Error('Prévia não encerrou.');
    if(process.platform==='linux'&&await projectEnvironment.discoverProgram('npm')){
     await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({description:'Fixture de script',scripts:{dev:'node -e "console.log(123456789)"'}}));

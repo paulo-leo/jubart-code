@@ -18,3 +18,56 @@ test('manual compaction records an anchor, preserves messages, and survives the 
  assert.equal(memory.plan({...t,messages:t.messages.filter(m=>m.id!==r.manualCompaction.throughMessageId)},'','economy').record.manualCompaction,undefined);
  assert.throws(()=>memory.compact({messages:[]}),/mensagens/);
 });
+
+test('local handoff recovers the visual goal, latest reference and verified receipts after repeated compactions',()=>{
+ const c=require('../src/core/conversation-continuity.cjs'),t={messages:[
+  {id:'goal',role:'user',text:'Reformule a landing page, preserve nossa logo e não altere o backend.'},
+  {id:'a',role:'assistant',text:'Visual gravado.',proposals:[{path:'src/Brand.css',state:'applied',hash:'fixture'}],projectWork:{checks:[{path:'src/Brand.css',state:'complete',hash:'fixture'}]}},
+  {id:'reference',role:'user',text:'quero parecido com este site: https://example.test/',context:[{kind:'capture',name:'Referência de layout',captureId:'fixture'}]},
+  {id:'failure',role:'assistant',text:'Não foi possível concluir.',error:true,actions:[{kind:'read_file',state:'error',path:'src/Brand.css',output:'Arquivo não encontrado'}]},
+ ]};
+ for(let i=0;i<12;i++)t.messages.push({id:'status-'+i,role:'user',text:'fez?'},{id:'status-answer-'+i,role:'assistant',text:'Ainda pendente.',localExecutionStatus:true});
+ const next='na verdade, quero igual a essa: https://example.org/',continued=c.resolve(t,next);
+ assert.equal(continued.contextualRefinement,true);assert.equal(continued.visualRefinement,false);assert.equal(continued.rootGoalId,'goal');assert.equal(continued.goalId,'reference');assert.equal(continued.active,false);
+ t.contextMemory=memory.compact(t);const p=memory.plan(t,next,'economy',{continuation:continued}),checkpoint=p.record.checkpoint;
+ assert.match(checkpoint.goal.text,/não altere o backend/);assert.match(checkpoint.goal.latest.text,/example.test/);assert.equal(checkpoint.goal.referenceChanged,true);
+ assert.ok(checkpoint.references.some(r=>r.name==='Referência de layout'));assert.ok(checkpoint.receipts.some(r=>r.id==='failure'&&r.error));assert.ok(checkpoint.receipts.some(r=>r.files.some(file=>file.path==='src/Brand.css'&&file.verified)));
+ assert.ok(JSON.stringify(checkpoint).length<10000);assert.equal(p.history.length,4);
+ t.messages.push({id:'new-ref',role:'user',text:next},{id:'new-fail',role:'assistant',text:'Ainda não aplicada.',error:true});
+ const retry=c.resolve(t,'então faça');assert.equal(retry.active,true);assert.match(retry.intent,/example.org/);assert.doesNotMatch(retry.intent,/example.test/);assert.equal(require('../src/core/auto-local.cjs').webEditIntent(retry.intent),false);t.messages[0].text='Reformule a landing page, preserve a logo e o backend.';const permitted=c.resolve(t,'então faça');assert.equal(permitted.active,true);assert.equal(require('../src/core/auto-local.cjs').webEditIntent(permitted.intent),true);assert.match(permitted.intent,/example.org/);
+ t.messages.push({role:'user',text:'Explique o banco de dados.'});
+ assert.equal(c.resolve(t,'quero igual a essa: https://example.net/').contextualRefinement,false);
+});
+test('checkpoint never crosses conversations or carries protected attachment metadata',()=>{
+ const t={messages:[{id:'goal',role:'user',text:'Crie uma interface',context:[{kind:'access-reference',name:'private-fixture'},{kind:'file',name:'src/App.jsx'},{kind:'file',name:'password: hidden-fixture'}]}]};
+ for(let i=0;i<15;i++)t.messages.push({role:'assistant',text:'Relatório '+i});
+ const p=memory.plan(t,'e essa interface?','economy'),saved=JSON.stringify(p.record.checkpoint);
+ assert.doesNotMatch(saved,/private-fixture|hidden-fixture/);assert.match(saved,/src\/App.jsx/);
+ const another=memory.plan({messages:[{role:'user',text:'Outro projeto'}],contextMemory:p.record},'Olá','balanced');
+ assert.equal(another.checkpoint,null);assert.doesNotMatch(JSON.stringify(another.history),/src\/App.jsx/);
+});
+test('engine passes the same compacted visual goal to a replacement provider without replaying prior proposals',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'jubart-continuity-provider-'));try{
+  const store=new Store(path.join(dir,'store'));await store.load();const p=await projects.createProject(dir,'fixture');store.data.projects.push(p);
+  for(const id of ['p1','p2'])store.data.providers.push({id,name:id,kind:'openai',model:'fixture'});
+  const thread={id:'t',projectId:p.id,title:'Fixture',memoryMode:'economy',messages:[{id:'goal',role:'user',text:'Melhore o visual da landing page, preserve a identidade e não altere o backend.'},{id:'done',role:'assistant',text:'Visual anterior concluído.',proposals:[{path:'src/Brand.css',state:'applied'}]}],context:[]};
+  for(let i=0;i<10;i++)thread.messages.push({id:'q'+i,role:'user',text:'fez?'},{id:'a'+i,role:'assistant',text:'Sim.',localExecutionStatus:true});
+  store.data.threads.push(thread);await store.save();let calls=0,sent,used;
+  const engine=new Engine({store,run:async(provider,_key,ms)=>{calls++;used=provider.id;sent=ms;return 'Resposta de teste, sem alteração.';}});
+  try{const {runId}=await engine.send({threadId:'t',prompt:'quero parecido com este site: https://example.test/',providerId:'p2'});
+   for(let i=0;i<150&&['queued','running'].includes(store.data.runs.find(x=>x.id===runId).state);i++)await new Promise(r=>setTimeout(r,20));
+   assert.equal(used,'p2');assert.ok(calls>=1);assert.match(sent.at(-1).content,/Continuidade da conversa/);assert.match(sent.at(-1).content,/não altere o backend/);assert.match(sent.at(-1).content,/example.test/);
+   assert.ok(thread.contextMemory.checkpoint.goal);assert.ok(thread.contextMemory.automaticCompaction);assert.equal(thread.messages[1].proposals[0].state,'applied');
+  }finally{engine.dispose();}
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('new reference retains a previous website creation goal as context, not expanded authorization',()=>{const c=require('../src/core/conversation-continuity.cjs').resolve({messages:[{id:'creation',role:'user',text:'Crie uma landing page em React e mantenha a logo.'},{role:'assistant',text:'Projeto criado.'}]},'quero igual a essa: https://example.test/');assert.equal(c.contextualRefinement,true);assert.equal(c.rootGoalId,'creation');assert.equal(c.visualRefinement,false);});
+
+test('compaction timeline preserves earlier markers after another compaction and drops deleted anchors',()=>{
+ const t={messages:transcript()};const first=memory.compact(t);t.contextMemory=first;t.memoryMode='economy';
+ t.messages.push({id:'new-marker',role:'user',text:'Continue de onde parou.'});
+ const second=memory.compact(t);assert.deepEqual(second.compactions.map(m=>m.throughMessageId),[first.manualCompaction.throughMessageId,'new-marker']);
+ t.contextMemory=second;t.messages=t.messages.filter(m=>m.id!==first.manualCompaction.throughMessageId);
+ assert.deepEqual(memory.plan(t,'','economy').record.compactions.map(m=>m.throughMessageId),['new-marker']);
+});

@@ -1,6 +1,6 @@
 /* A single, native-draggable Jubart header across both columns. */
-:root{--jubart-title-height:45px}
-.app{grid-template-rows:var(--jubart-title-height) minmax(0,1fr)}
+:root{--jubart-title-height:45px;--jubart-status-height:28px}
+.app{grid-template-rows:var(--jubart-title-height) minmax(0,1fr) var(--jubart-status-height)}
 .jubart-window-header{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:subgrid;align-items:stretch;height:var(--jubart-title-height);min-width:0;background:color-mix(in srgb,var(--surface) 78%,var(--bg));border-bottom:1px solid var(--line-hover);position:relative;z-index:20;-webkit-app-region:drag;app-region:drag;user-select:none}
 .jubart-window-header:after{content:'';position:absolute;inset:auto 0 -1px;height:1px;pointer-events:none;background:linear-gradient(90deg,var(--accent),transparent 31%);opacity:.38}
 .jubart-header-identity{display:flex;align-items:center;gap:12px;padding:0 10px 0 12px;min-width:0;border-right:1px solid var(--line)}
@@ -70,7 +70,7 @@ body:has(#modal-root .overlay) .jubart-window-header .top-actions{pointer-events
 @media(prefers-reduced-motion:reduce){.jubart-window-header[data-chat-activity]::after,.jubart-header-activity-ring{animation:none!important}}
 @media(forced-colors:active){.jubart-window-header[data-chat-activity]::after{background:Highlight;box-shadow:none;animation:none}.jubart-header-activity-ring{border-color:Highlight;box-shadow:none;animation:none}.jubart-header-activity-dot{background:Highlight}}
 
-/* Language selection stays in the title bar and uses vector flags on every OS. */
+/* Language selection uses vector flags on every OS. */
 .header-language-picker{position:relative;flex:none;align-self:center;margin-inline:2px;-webkit-app-region:no-drag;app-region:no-drag}
 .header-language-summary{display:flex;align-items:center;gap:5px;min-height:28px;padding:4px 6px;border:1px solid transparent;border-radius:6px;color:var(--muted);font-size:10px;font-weight:600;list-style:none;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;user-select:none}
 .header-language-summary::-webkit-details-marker{display:none}
@@ -135,3 +135,32 @@ body:has(#modal-root .overlay) .jubart-window-header .top-actions{pointer-events
 .jubart-header-version{flex:none;align-self:center;font:10px/1.25 var(--mono);font-weight:500;letter-spacing:0;color:var(--muted);border:1px solid var(--line);background:var(--bg);padding:1px 4px;border-radius:5px;white-space:nowrap}
 @media(max-width:1050px){.jubart-header-title-row{gap:4px}.jubart-header-version{font-size:9px;padding-inline:3px}}
 @media(max-width:850px){.jubart-header-version{font-size:8px;padding-inline:3px}}
+
+
+/* A quiet, global status strip. No tools compete with the window title. */
+.jubart-status-footer{grid-column:1/-1;grid-row:3;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;height:var(--jubart-status-height);padding:0 8px;background:color-mix(in srgb,var(--surface) 78%,var(--bg));border-top:1px solid var(--line);font-size:10px;color:var(--muted);position:relative;z-index:21;user-select:none}
+.status-footer-left,.status-footer-right,.jubart-status-footer .top-actions{display:flex;align-items:center;gap:4px;min-width:0;height:100%}
+.status-footer-left{flex:1}
+.status-footer-right{flex:none}
+.status-footer-local{display:flex;align-items:center;gap:6px;min-width:0;margin-right:9px;white-space:nowrap}
+.status-footer-local .dot{width:5px;height:5px;flex:none}
+.jubart-status-footer .icon-btn,.jubart-status-footer .jubart-header-activity-control{width:23px;min-width:23px;height:23px;min-height:0;padding:4px;border-radius:4px}
+.jubart-status-footer .icon-btn>.ui-icon,.jubart-status-footer .jubart-header-activity-control>.ui-icon{width:13px;height:13px}
+.jubart-status-footer .sidebar-learning-shortcut{color:var(--accent)}
+.jubart-status-footer .sidebar-learning-shortcut[aria-current=page]{background:var(--accent-bg)}
+.jubart-status-footer .git-branch-chip{min-width:0;max-width:160px;height:22px;min-height:0;border:0;padding:3px 6px;border-radius:4px;font-size:10px;background:transparent}
+.jubart-status-footer .git-branch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jubart-status-footer .git-branch-chip:hover{background:var(--surface2)}
+.jubart-status-footer .segmented{padding:0;gap:1px;background:transparent;border:0;border-radius:4px;flex:none}
+.jubart-status-footer .segmented button{height:22px;min-height:0;padding:2px 6px;font-size:10px;gap:4px;border-radius:4px}
+.jubart-status-footer .segmented svg{width:12px;height:12px}
+.jubart-status-footer .header-simple-view-switch{min-height:23px;height:23px;margin:0;padding:2px 5px;background:transparent;border:0}
+.jubart-status-footer .header-language-summary{min-height:22px;height:22px;gap:5px;padding:2px 5px}
+.jubart-status-footer .header-language-options{top:auto;bottom:calc(100% + 5px)}
+.jubart-status-footer .header-language-summary .header-language-flag{width:17px;height:12px;flex-basis:17px}
+.jubart-status-footer .header-language-summary>.ui-icon{transform:rotate(180deg)}
+.jubart-status-footer .code-layout-controls{gap:2px}
+.jubart-status-footer .badge{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app.code-focus-mode .jubart-status-footer .segmented,.app.code-focus-mode .jubart-status-footer .badge{display:none}
+@media(max-width:1050px){.status-footer-local{margin-right:3px}.jubart-status-footer .segmented .button-label{display:none}.jubart-status-footer .segmented button{padding:2px 5px}.jubart-status-footer .git-branch-chip{max-width:108px}}
+@media(max-width:880px){.jubart-status-footer{padding-inline:5px;gap:3px}.status-footer-local>.truncate{display:none}.status-footer-local{margin:0 4px 0 0}.status-footer-left,.status-footer-right,.jubart-status-footer .top-actions{gap:2px}.jubart-status-footer .badge{max-width:80px}}

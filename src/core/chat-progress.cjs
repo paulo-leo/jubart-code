@@ -1,14 +1,16 @@
 'use strict';
 // Only bounded, observable lifecycle events. Never persist model reasoning,
 // prompts, command arguments, raw provider events, or authentication data.
-const PHASES=new Set(['prepare','context_ready','stage_started','resolve_client','launch_client','client_started','session_ready','request_sent','response_connected','turn_started','model_wait','text_received','provider_finished','inspect','inspect_done','read_file','diagnose_local','git_status','apply_files','verify_files','preview_http','followup','resume_asset','repair_actions','prepare_actions','prepare_files','complete','failed','cancelled']);
-function progress(message,phase,now=Date.now()){
+const {relativeReadFile,hasSecret}=require('./security.cjs');
+const PHASES=new Set(['prepare','context_ready','stage_started','resolve_client','launch_client','client_started','session_ready','request_sent','response_connected','turn_started','model_wait','text_received','provider_finished','inspect','inspect_done','read_file','diagnose_local','git_status','apply_files','verify_files','preview_http','validation_prepare','validation_approval','validation_tests','validation_build','validation_dependencies','validation_start','followup','resume_asset','repair_actions','prepare_actions','prepare_files','complete','failed','cancelled']);
+function progress(message,phase,now=Date.now(),filePath){
  if(!PHASES.has(phase))return false;
  const a=message.activity||=( {events:[],startedAt:now} );
- if(a.events.at(-1)?.phase===phase)return false;
+ let path; if(phase==='read_file'&&typeof filePath==='string'&&filePath.length<=320&&!hasSecret(filePath)){try{if(relativeReadFile(filePath)===filePath)path=filePath;}catch{}}
+ if(a.events.at(-1)?.phase===phase&&a.events.at(-1)?.path===path)return false;
  if(phase==='text_received'&&a.firstTextAt===undefined)a.firstTextAt=now;
  if(a.events.length>=32)a.events.splice(1,1);
- a.events.push({phase,at:now});a.updatedAt=now;return true;
+ a.events.push({phase,at:now,...(path?{path}:{})});a.updatedAt=now;return true;
 }
 function nativePhase(kind,event){
  if(!event||typeof event!=='object')return null;

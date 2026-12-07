@@ -269,3 +269,125 @@ test('automatic creation repairs invalid JSON and checks ES modules against the 
  }});
  try{const {runId}=await engine.send({threadId:t.id,prompt:'Crie uma aplicação JavaScript com módulos ES',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete',t.messages.at(-1).text);const m=t.messages.at(-1);assert.equal(calls,2);assert.equal(JSON.parse(await fs.readFile(path.join(p.directory,'package.json'),'utf8')).type,'module');assert.ok(m.proposals.every(f=>f.state==='applied'));assert.ok(m.actions.some(a=>a.candidate&&a.path==='package.json'&&a.state==='error'));assert.ok(m.actions.some(a=>a.candidate&&a.path==='src/main.js'&&a.state==='complete'));}finally{engine.dispose();}
 }));
+
+test('visual reference wording is a local editing intent, not just a request for advice',()=>{
+ for(const q of ['quero o visual parecido com este site: https://orca.dev/','refaça a landing page','gostaria de uma interface mais moderna','quero o layout do projeto inspirado neste site','queria um design similar','preciso de uma aparência diferente','quero que o visual seja igaul a este: https://example.test/','deixe igual a esta pgaina no desgin: https://example.test/','quero que a interface fique mais limpa'])assert.equal(auto.webEditIntent(q),true,q);
+ for(const q of ['quero saber como é o visual deste site','só analise o visual','compare o visual deste site','não quero o visual parecido com este site','não melhore a interface','como posso refazer o layout?','quero ver https://example.test/melhore/visual','não altere a página','não quero que o visual seja igaul a este','só analise a pgaina no desgin','compare o desgin com este site','quero que o visual seja explicado','quero ver https://example.test/pgaina/desgin'])assert.equal(auto.webEditIntent(q),false,q);
+});
+test('automatic reference-based redesign writes the CSS and serves fresh verified static content',()=>fixture(async({p,store,t,previews})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<!doctype html><link rel="stylesheet" href="style.css"><h1>Original</h1>');
+ await fs.writeFile(path.join(p.directory,'style.css'),'h1{color:black}');
+ let calls=0;const e=new Engine({store,openStaticPreview:(key,project,b)=>previews.start(key,project,b),run:async(_p,_k,m)=>{calls++;assert.match(m.at(-1).content,/color:black/);return block('jubart-files',[{path:'style.css',content:'h1{color:teal}'}]);}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'quero o visual parecido com este site: https://orca.dev/',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete');const m=t.messages.at(-1);assert.equal(calls,1);assert.equal(m.proposals[0].state,'applied');assert.equal(m.proposals[0].automatic,true);assert.equal(m.webDelivery.state,'complete');assert.ok(m.projectWork.checks.every(x=>x.state==='complete'));assert.equal(await (await fetch(previews.public()[m.id].url+'style.css')).text(),'h1{color:teal}');}finally{e.dispose();}
+}));
+test('automatic local visual edits recognize informal spelling and conditional phrasing without review of the CSS',()=>fixture(async({p,store,t,previews})=>{
+ t.agentMode='auto';t.agentAutoLocal=true;t.agentAutoScope='project-edit';
+ await fs.writeFile(path.join(p.directory,'index.html'),'<!doctype html><link rel="stylesheet" href="style.css"><h1>Fixture</h1>');
+ await fs.writeFile(path.join(p.directory,'style.css'),'h1{color:black}');
+ let calls=0;const e=new Engine({store,openStaticPreview:(key,project,b)=>previews.start(key,project,b),run:async(_p,_k,m)=>{calls++;assert.match(m.at(-1).content,calls===1?/color:black/:/color:teal/);return block('jubart-files',[{path:'style.css',content:calls===1?'h1{color:teal}':'h1{color:navy}'}]);}});
+ try{
+  for(const prompt of ['quero que o visual seja igaul a este: https://example.test/','deixe igual a esta pgaina no desgin: https://example.test/']){
+   const {runId}=await e.send({threadId:t.id,prompt,providerId:'p',externalFromUser:true});assert.equal((await waitForTerminal(store,runId)).state,'complete');
+   const m=t.messages.at(-1),file=m.proposals[0];assert.equal(file.state,'applied',m.text);assert.equal(file.automatic,true);assert.equal(m.webDelivery.state,'complete');assert.ok(m.projectWork.checks.every(x=>x.state==='complete'));assert.ok(!m.actions.some(a=>a.state==='review'));
+   assert.equal(await (await fetch(previews.public()[m.id].url+'style.css')).text(),calls===1?'h1{color:teal}':'h1{color:navy}');
+  }
+  assert.equal(calls,2);
+ }finally{e.dispose();}
+}));
+test('automatic interface edits are verified even if a runtime is declared, without executing its scripts',()=>fixture(async({p,store,t,previews})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<!doctype html><link rel="stylesheet" href="style.css"><h1>Original</h1>');
+ await fs.writeFile(path.join(p.directory,'style.css'),'h1{color:black}');
+ await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'node build.js',test:'node test.js'}}));
+ const e=new Engine({store,openStaticPreview:(key,project,b)=>previews.start(key,project,b),run:async()=>block('jubart-files',[{path:'style.css',content:'h1{color:teal}'}])});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'quero o visual parecido com este site: https://orca.dev/',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete');const m=t.messages.at(-1);assert.equal(m.proposals[0].state,'applied');assert.equal(m.webDelivery.state,'review');assert.ok(m.projectWork.checks.every(x=>x.state==='complete'));assert.equal(m.webDelivery.steps.find(x=>x.label==='Build do projeto').state,'review');assert.equal(m.webDelivery.steps.find(x=>x.label==='Prévia HTTP local').state,'unavailable');assert.equal(previews.public()[m.id],undefined);assert.equal(store.data.testRuns.length,0);}finally{e.dispose();}
+}));
+
+test('a new visual reference continues the user goal, without replaying an old proposal',()=>{
+ const continuity=require('../src/core/conversation-continuity.cjs'),thread={messages:[
+  {role:'user',id:'goal',text:'quero o visual parecido com este site: https://example.test/'},
+  {role:'assistant',text:'Visual atualizado.',proposals:[{path:'src/landing/JubartBrand.css',state:'applied'}]}
+ ]};
+ const prompt='na verdade, eu quero igual a essa: https://example.org/';
+ const c=continuity.resolve(thread,prompt);assert.equal(c.visualRefinement,true);assert.equal(c.active,false);assert.equal(auto.webEditIntent(c.intent),true);assert.match(c.intent,/nova referência/);
+ assert.equal(continuity.resolve({messages:[...thread.messages,{role:'user',text:'Explique o banco de dados'}]},prompt).visualRefinement,false);
+ assert.equal(continuity.resolve(thread,'não quero igual a essa: https://example.org/').visualRefinement,false);
+ assert.equal(auto.webEditIntent('quero efeito pararax'),true);
+ assert.equal(continuity.resolve(thread,'quero igaul a essa: https://example.org/').visualRefinement,true);
+});
+test('automatic follow-up uses the new visual reference and obtains current CSS before applying',()=>fixture(async({p,store,t})=>{
+ t.agentMode='auto';t.agentAutoLocal=true;t.agentAutoScope='project-edit';
+ await fs.mkdir(path.join(p.directory,'src','landing'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,'src/landing/JubartBrand.css'),'h1{color:navy}');
+ t.messages.push({role:'user',id:'goal',text:'quero o visual parecido com este site: https://example.test/'},{role:'assistant',text:'Visual atualizado.',proposals:[{path:'src/landing/JubartBrand.css',state:'applied'}]});
+ let calls=0;const e=new Engine({store,run:async(_p,_k,m)=>{calls++;assert.match(m.at(-1).content,/color:navy/);assert.match(m.at(-1).content,/referência do pedido atual substitui a anterior/i);return block('jubart-files',[{path:'src/landing/JubartBrand.css',content:'h1{color:teal}'}]);}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'na verdade, eu quero igual a essa: https://example.org/',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete',t.messages.at(-1).text);assert.equal(calls,1);assert.equal(t.messages.at(-1).proposals[0].state,'applied');assert.equal(t.messages.at(-1).proposals[0].automatic,true);assert.equal(await fs.readFile(path.join(p.directory,'src/landing/JubartBrand.css'),'utf8'),'h1{color:teal}');}finally{e.dispose();}
+}));
+test('automatic edit retries the proposed file when unrelated context exhausted the read budget',()=>fixture(async({p,store,t})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.mkdir(path.join(p.directory,'src','landing'),{recursive:true});
+ const unrelated='/* Unrelated marker '+ 'a'.repeat(20000)+' */',target='/* Target marker '+ 'b'.repeat(18000)+' */\nh1{color:black}';
+ await fs.writeFile(path.join(p.directory,'extra.css'),unrelated);
+ await fs.writeFile(path.join(p.directory,'src/landing/JubartBrand.css'),target);
+ let calls=0;const e=new Engine({store,run:async(_p,_k,m)=>{
+  calls++;
+  if(calls===1)return block('jubart-actions',[{kind:'read_file',path:'extra.css',reason:'Ler estilos auxiliares'},{kind:'read_file',path:'src/landing/JubartBrand.css',reason:'Ler marca'}]);
+  if(calls===2){assert.match(m.at(-1).content,/Limite de contexto automático atingido/);assert.doesNotMatch(m.at(-1).content,/Target marker/);return block('jubart-files',[{path:'src/landing/JubartBrand.css',content:'h1{color:gray}'}]);}
+  assert.match(m.at(-1).content,/Target marker/);assert.doesNotMatch(m.at(-1).content,/Unrelated marker/);assert.equal(await fs.readFile(path.join(p.directory,'src/landing/JubartBrand.css'),'utf8'),target);
+  return block('jubart-files',[{path:'src/landing/JubartBrand.css',content:target.replace('color:black','color:teal')}]);
+ }});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore a interface',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete',t.messages.at(-1).text);const m=t.messages.at(-1);assert.equal(calls,3);assert.equal(m.proposals[0].state,'applied');assert.equal(m.proposals[0].automatic,true);assert.equal(await fs.readFile(path.join(p.directory,'src/landing/JubartBrand.css'),'utf8'),target.replace('color:black','color:teal'));assert.ok(m.actions.some(a=>a.path==='src/landing/JubartBrand.css'&&a.state==='unavailable'));assert.ok(m.actions.some(a=>a.path==='src/landing/JubartBrand.css'&&a.state==='complete'));}finally{e.dispose();}
+}));
+
+test('automatic direct link requests return a freshly verified local preview without consuming a model call',()=>fixture(async({p,store,t,previews})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>First result</h1>');
+ let calls=0;const e=new Engine({store,openStaticPreview:(key,p,b,options)=>previews.start(key,p,b,options),run:async()=>{calls++;throw Error('Link retrieval must not consume a model call.');}});
+ try{
+  const first=await e.send({threadId:t.id,prompt:'execute o projeto',providerId:'p'});assert.equal((await waitForTerminal(store,first.runId)).state,'complete');const m=t.messages.at(-1),url=previews.public()[m.id].url;assert.match(await(await fetch(url)).text(),/First result/);assert.equal(m.webDelivery.state,'complete');assert.match(m.text,/link abaixo/);
+  await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Second result</h1>');
+  const second=await e.send({threadId:t.id,prompt:'me de o link do proejto',providerId:'p'});assert.equal((await waitForTerminal(store,second.runId)).state,'complete');const latest=t.messages.at(-1),next=previews.public()[latest.id];assert.match(await(await fetch(next.url)).text(),/Second result/);assert.equal(previews.public()[m.id],undefined);assert.equal(latest.webDelivery.autoOpen,false);assert.equal(calls,0);
+ }finally{e.dispose();}
+}));
+test('a direct link request does not fabricate a URL or execute an unapproved runtime',()=>fixture(async({p,store,t,previews})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Runtime fixture</h1>');
+ await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{dev:'node server.js',build:'node build.js'}}));
+ let calls=0,available=null;const e=new Engine({store,openStaticPreview:(key,p,b,options)=>previews.start(key,p,b,options),resolveLivePreview:async()=>available,run:async()=>{calls++;throw Error('Not a model task.');}});
+ try{
+  const one=await e.send({threadId:t.id,prompt:'execute e me de o link',providerId:'p'});assert.equal((await waitForTerminal(store,one.runId)).state,'complete');const m=t.messages.at(-1);assert.equal(m.webDelivery.state,'review');assert.equal(m.webDelivery.observedURL,undefined);assert.equal(previews.public()[m.id],undefined);
+  available={url:'http://127.0.0.1:3210/',status:200,observedAt:new Date().toISOString()};
+  const two=await e.send({threadId:t.id,prompt:'me de o link do projeto',providerId:'p'});assert.equal((await waitForTerminal(store,two.runId)).state,'complete');const n=t.messages.at(-1);assert.equal(n.webDelivery.observedURL,available.url);assert.equal(n.webDelivery.state,'complete');assert.match(n.webDelivery.detail,/não comprova um novo build/);assert.equal(calls,0);assert.equal(store.data.testRuns.length,0);
+ }finally{e.dispose();}
+}));
+
+test('natural direct delivery wording is recognized without turning unrelated prompts into executions',()=>{
+ for(const q of ['quero que vc execute e me de o link para eu vwer o resultado final','quero que você execute o projeto e me passe o link para visualizar','quero o link do projeto','me dê o endereço para ver o resultado final','rode o projeto'])assert.equal(auto.previewDeliveryIntent(q),true,q);
+ for(const q of ['não execute o projeto','explique como executar o projeto','crie uma página e me de o link','execute comandos arbitrários e me de o link','quero que vc execute uma alteração no projeto'])assert.equal(auto.previewDeliveryIntent(q),false,q);
+});
+test('explicit natural preview request enters the local delivery flow without asking the model',()=>fixture(async({p,store,t,previews})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Needs build</h1>');
+ await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'node fixture.cjs'}}));
+ let calls=0,launches=0;
+ const e=new Engine({store,openStaticPreview:(key,p,b,options)=>previews.start(key,p,b,options),resolveLivePreview:async()=>null,launchRequestedPreview:async(project,{key,steps,threadId})=>{
+  launches++;assert.equal(project.id,p.id);await fs.mkdir(path.join(p.directory,'dist'),{recursive:true});await fs.writeFile(path.join(p.directory,'dist/index.html'),'<h1>Verified fixture</h1>');
+  await previews.start(key,p,true,{replaceGroup:threadId});steps.push({label:'Prévia HTTP local',state:'complete',detail:'HTTP 200'});return {state:'complete',detail:'Prévia verificada.'};
+ },run:async()=>{calls++;throw Error('Direct preview is local.');}});
+ try{
+  const question='quero que vc execute e me de o link para eu vwer o resultado final';
+  const first=await e.send({threadId:t.id,prompt:question,providerId:'p'});await waitForTerminal(store,first.runId);assert.equal(launches,0);assert.equal(t.messages.at(-1).webDelivery.state,'review');
+  const second=await e.send({threadId:t.id,prompt:question,providerId:'p',externalFromUser:true});await waitForTerminal(store,second.runId);const m=t.messages.at(-1);assert.equal(m.webDelivery.state,'complete');assert.match(await(await fetch(previews.public()[m.id].url)).text(),/Verified fixture/);assert.equal(launches,1);assert.equal(calls,0);
+ }finally{e.dispose();}
+}));
+
+test('validation delivery follow-up inherits an explicit preview goal but does not start an unrelated task',()=>{
+ const previous='quero que vc execute e me de o link para eu vwer o resultado final';
+ assert.equal(auto.validationDeliveryIntent('mas vc quem tem que validar tudo, vc tem que me emntregar só o resulyado fional',previous),true);
+ assert.equal(auto.validationDeliveryIntent('Valide o projeto e me entregue o resultado final',''),true);
+ assert.equal(auto.validationDeliveryIntent('como validar e entregar o resultado do projeto',previous),false);
+ assert.equal(auto.validationDeliveryIntent('não valide o projeto, me dê o resultado',previous),false);
+ assert.equal(auto.validationDeliveryIntent('valide tudo e me entregue o resultado final','Explique o banco de dados'),false);
+ assert.equal(auto.validationDeliveryIntent('Crie uma landing page, valide tudo e me entregue o resultado final',previous),false);
+});
