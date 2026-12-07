@@ -4590,5 +4590,16 @@
   "As respostas serão usadas na mesma conversa. Não informe credenciais.": "Las respuestas se usarán en la misma conversación. No ingrese credenciales.",
   "Selecione uma opção": "Seleccione una opción",
   "Repetindo consulta ao modelo após falha temporária": "Reintentando consulta al modelo tras un fallo temporal",
-  "Coleta de informações": "Recopilación de información"
+  "Coleta de informações": "Recopilación de información",
+  "Diferenças do arquivo": "Cambios del archivo",
+  "Nenhuma diferença textual disponível.": "No hay diferencias textuales disponibles.",
+  "Diff limitado. Abra o arquivo no editor para conferir o restante.": "Diff limitado. Abra el archivo en el editor para revisar el resto.",
+  "Consultar referências remotas": "Consultar referencias remotas",
+  "Adicionar arquivos visíveis ao stage": "Preparar archivos visibles",
+  "Adicionar ao stage": "Añadir al stage",
+  "Há arquivos protegidos ou não disponíveis nesta lista. Consulte o terminal para revisar o restante.": "Hay archivos protegidos o no disponibles en esta lista. Consulte el terminal para revisar el resto.",
+  "Mensagem do commit": "Mensaje del commit",
+  "Commit manual": "Commit manual",
+  "Commit com IA": "Commit con IA",
+  "Somente arquivos no stage entram no commit.": "Solo los archivos preparados entran en el commit."
 }

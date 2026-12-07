@@ -23,7 +23,7 @@ function gitWorkspacePanel(p){
  if(!gitWorkspaceCache.has(p.id)&&!gitWorkspacePending.has(p.id))void refreshGitWorkspace(p);
  return box;
 }
-function redrawGitWorkspace(p){for(const node of document.querySelectorAll('[data-git-workspace]'))if(node.dataset.gitWorkspace===p.id)drawGitWorkspace(node,p);}
+function redrawGitWorkspace(p){for(const node of document.querySelectorAll('[data-git-workspace]'))if(node.dataset.gitWorkspace===p.id)drawGitWorkspace(node,p);for(const node of document.querySelectorAll('[data-git-inspector]'))if(node.dataset.gitInspector===p.id)drawGitInspector(node,p);}
 async function refreshGitWorkspace(p){
  if(gitWorkspacePending.has(p.id))return;
  gitWorkspacePending.add(p.id);redrawGitWorkspace(p);
@@ -32,7 +32,7 @@ async function refreshGitWorkspace(p){
  finally{gitWorkspacePending.delete(p.id);redrawGitWorkspace(p);}
 }
 function showGitWorkspace(p){let close;const body=gitWorkspacePanel(p);close=modal('Git · '+p.name,body,[button(JubartI18n.text('Fechar'),()=>close())],true);void refreshGitWorkspace(p);}
-function gitTerminal(p){modalRoot.replaceChildren();if(p.location==='ssh'){openPage('ssh');return;}void openTerminal();}
+function gitTerminal(p){modalRoot.replaceChildren();if(p.location==='ssh'){openPage('ssh');return;}void openTerminal(undefined,{projectId:p.id});}
 async function gitWorkspaceAction(p,kind,raw={}){
  const layout=editorLayouts.get(p.id),switching=['switch','pull'].includes(kind);
  if(switching&&layout?.all().some(s=>s.dirty||s.saving))throw Error(JubartI18n.text('Salve os arquivos abertos antes de trocar de branch.'));
@@ -102,3 +102,69 @@ function drawGitWorkspace(box,p){
  content.append(tab==='commit'?gitCommitTab(p,g,busy):tab==='branches'?gitBranchesTab(p,g,busy):tab==='history'?gitHistoryTab(p,g):tab==='remote'?gitSyncTab(p,g,busy):gitChangesTab(p,g,busy));
  box.append(content);
 }
+
+// Compact Git controls in the chat inspector; use the same verified backend
+// actions and confirmation dialogs as the full project workspace.
+const gitInspectorOperations=new Set(),gitInspectorFilters=new Map(),gitInspectorProviders=new Map();
+function gitInspectorPanel(p){
+ const box=el('div','chat-inspector-section git-inspector');box.dataset.gitInspector=p.id;drawGitInspector(box,p);
+ if(!gitWorkspaceCache.has(p.id)&&!gitWorkspacePending.has(p.id))void refreshGitWorkspace(p);
+ return box;
+}
+async function gitInspectorOperate(p,fn){
+ if(gitInspectorOperations.has(p.id))return;
+ gitInspectorOperations.add(p.id);redrawGitWorkspace(p);
+ try{return await fn();}
+ finally{gitInspectorOperations.delete(p.id);await refreshGitWorkspace(p);redrawGitWorkspace(p);}
+}
+function gitChangeSymbol(code,untracked=false){return untracked?'U':code===' '?'—':code;}
+async function showGitFileDiff(p,file,staged){
+ const tr=JubartI18n.text,body=append(el('div','git-diff-modal'),el('p','muted mono',file),el('p','muted',tr(staged?'Alterações no stage':'Alterações locais')),el('p','muted',tr('Consultando…')));let close;close=modal(tr('Diferenças do arquivo'),body,[button(tr('Fechar'),()=>close())],true);
+ try{const diff=await call('git.fileDiff',{projectId:p.id,path:file,staged});if(!body.isConnected)return;const pre=el('pre','git-diff-code');for(const line of diff.text.split('\n'))pre.append(el('span',line.startsWith('+++')||line.startsWith('---')||line.startsWith('@@')?'diff-meta':line.startsWith('+')?'diff-add':line.startsWith('-')?'diff-del':'',line+'\n'));body.replaceChildren(el('p','muted mono',file),el('p','muted',tr(staged?'Alterações no stage':'Alterações locais')),diff.text?pre:el('p','muted',tr('Nenhuma diferença textual disponível.')));if(diff.limited)body.append(el('div','project-notice',tr('Diff limitado. Abra o arquivo no editor para conferir o restante.')));}
+ catch(e){if(body.isConnected)body.replaceChildren(el('p','muted mono',file),el('div','project-notice',e.message));}
+}
+function drawGitInspector(box,p){
+ const tr=JubartI18n.text,r=gitWorkspaceCache.get(p.id),g=r?.value,busy=gitWorkspacePending.has(p.id)||gitInspectorOperations.has(p.id)||state.gitBusy?.includes(p.id);
+ const heading=append(el('div','git-inspector-heading'),append(el('div','git-inspector-branch'),icon('git'),el('strong','truncate',g?.branch||tr(r?.state==='not-initialized'?'Sem Git':'Git'))),iconButton('refresh',tr('Atualizar Git'),()=>refreshGitWorkspace(p),busy),iconButton('terminal',tr('Abrir terminal do projeto'),()=>openTerminal(undefined,{projectId:p.id})),iconButton('panel',tr('Gerenciar Git'),()=>showGitWorkspace(p)));
+ box.replaceChildren(heading);
+ if(!g){box.append(el('div','git-inspector-empty',r?.message||tr('Consultando…')));if(r?.state==='not-initialized')box.append(button(tr('Inicializar Git local'),()=>gitInspectorOperate(p,async()=>{if(await requestConfirmation(tr('Inicializar Git neste projeto?')))await call('git.initialize',{projectId:p.id});}),{cls:'btn primary small',ico:'git',disabled:busy}));return;}
+ const activeProject=state.runs.some(run=>run.projectId===p.id&&['running','queued','pausing','paused'].includes(run.state));
+ const disabledPush=busy||activeProject||!g.remote||!g.head||!g.branch||g.dirty||['main','master',g.base].includes(g.branch);
+ const disabledPull=busy||activeProject||!g.remote||!g.head||!g.branch||g.dirty;
+ const sync=append(el('div','git-inspector-sync'),button(tr('Fetch'),()=>gitInspectorOperate(p,()=>gitWorkspaceAction(p,'fetch')),{cls:'btn small',ico:'refresh',disabled:busy||!g.remote||!g.branch,title:tr('Consultar referências remotas')}),button('Pull',()=>gitInspectorOperate(p,()=>gitWorkspaceAction(p,'pull')),{cls:'btn small',ico:'down',disabled:disabledPull,title:tr('Pull (fast-forward)')}),button('Push',()=>gitInspectorOperate(p,()=>gitWorkspaceAction(p,'push',{base:g.base||'main'})),{cls:'btn small',ico:'up',disabled:disabledPush,title:tr('Publicar branch')}));
+ box.append(append(el('div','git-inspector-meta'),badge(g.dirty?tr('Alterações locais'):tr('Limpo'),g.dirty?'warn':'good'),g.repository?el('small','truncate muted',g.repository):el('small','muted',tr('Origin GitHub não cadastrado'))),sync);
+ if(!g.remote)box.append(button(tr('Preparar publicação'),()=>showGitPublication(p),{cls:'btn small',ico:'git'}));
+ else if(['main','master',g.base].includes(g.branch))box.append(el('small','muted git-inspector-hint',tr('Publique uma branch de trabalho, não a branch principal.')));
+ if(busy)box.append(append(el('div','git-inspector-busy'),el('span','dot pulse'),el('small','',tr('Operação Git em andamento.'))));
+ const list=g.changes?.files||[],candidates=new Map(g.inventory.files.map(x=>[x.path,x])),stagedPaths=new Set(g.staged),staged=list.filter(f=>!f.untracked&&f.index!==' '),unstaged=list.filter(f=>f.untracked||f.worktree!==' ');
+ const filter=input(gitInspectorFilters.get(p.id)||'',tr('Filtrar arquivos…'));filter.addEventListener('input',()=>{gitInspectorFilters.set(p.id,filter.value);paintLists();});box.append(filter);
+ const rows=el('div','git-inspector-lists');box.append(rows);
+ const stageOne=file=>gitInspectorOperate(p,()=>call('git.stage.selected',{projectId:p.id,files:[candidates.get(file.path)]}));
+ const unstageOne=file=>gitInspectorOperate(p,()=>gitWorkspaceAction(p,'unstage',{files:[file.path]}));
+ function paintLists(){
+  const q=filter.value.toLocaleLowerCase().trim();
+  const group=(title,entries,isStaged)=>{
+   const visible=entries.filter(f=>f.path.toLocaleLowerCase().includes(q)),section=el('section','git-inspector-group');
+   const all=visible.filter(f=>candidates.has(f.path)).slice(0,100);
+   section.append(append(el('div','git-inspector-group-head'),el('strong','',tr(title)),badge(entries.length),el('span','spacer'),!isStaged&&all.length?iconButton('plus',tr('Adicionar arquivos visíveis ao stage'),()=>gitInspectorOperate(p,()=>call('git.stage.selected',{projectId:p.id,files:all.map(f=>candidates.get(f.path))})),busy):null));
+   if(!visible.length)section.append(el('small','muted git-inspector-empty',tr('Nenhum arquivo encontrado.')));
+   for(const file of visible){const code=isStaged?file.index:file.worktree,symbol=gitChangeSymbol(code,file.untracked),statusLabel=tr(file.untracked?'Novo arquivo':({A:'Adicionado',M:'Modificado',D:'Excluído',R:'Renomeado',C:'Copiado',U:'Conflito',T:'Tipo alterado'}[code]||'Alterações locais')),open=button('',()=>showGitFileDiff(p,file.path,isStaged),{cls:'git-inspector-file-open',title:file.path+' · '+statusLabel+' · '+tr('Diferenças do arquivo')});open.setAttribute('aria-label',file.path+' · '+tr('Diferenças do arquivo'));append(open,icon('file'),el('span','truncate',file.path.split('/').at(-1)),el('span','git-change-mark '+(file.untracked||code==='A'?'added':code==='D'?'deleted':'changed'),symbol));
+    section.append(append(el('div','git-inspector-file'),open,iconButton(isStaged?'minus':'plus',tr(isStaged?'Retirar do stage':'Adicionar ao stage'),()=>isStaged?unstageOne(file):stageOne(file),busy||(isStaged?g.stagedUnsafe||!stagedPaths.has(file.path):!candidates.has(file.path)))));}
+   return section;
+  };
+  rows.replaceChildren(group('Arquivos preparados no stage',staged,true),group('Alterações locais',unstaged,false));
+ }
+ paintLists();const omitted=g.changes?.skipped||0;
+ if(omitted||g.changes?.limited||g.changes?.unavailable)box.append(el('small','muted git-inspector-hint',tr('Há arquivos protegidos ou não disponíveis nesta lista. Consulte o terminal para revisar o restante.')));
+ const commit=el('textarea');commit.rows=2;commit.placeholder=tr('Mensagem do commit');commit.value=gitCommitDrafts.get(p.id)||'';
+ commit.addEventListener('input',()=>{gitCommitDrafts.set(p.id,commit.value);manual.disabled=busy||activeProject||!g.staged.length||g.stagedUnsafe||!commit.value.trim();});
+ const ready=!busy&&!activeProject&&g.staged.length>0&&!g.stagedUnsafe;
+ const manual=button(tr('Commit manual'),()=>gitInspectorOperate(p,()=>gitWorkspaceAction(p,'commit',{message:commit.value})),{cls:'btn small primary',ico:'check',disabled:!ready||!commit.value.trim()});
+ const providers=state.providers.filter(x=>x.kind!=='jubart'),pick=select(providers.map(x=>({value:x.id,label:x.name})),gitInspectorProviders.get(p.id)||providers.find(x=>x.id===state.settings.providerId)?.id||providers[0]?.id||'',v=>gitInspectorProviders.set(p.id,v));pick.title=tr('Provedor de IA');
+ const suggest=async(autoCommit)=>gitInspectorOperate(p,async()=>{const msg=await call('git.suggestCommit',{projectId:p.id,providerId:pick.value});gitCommitDrafts.set(p.id,msg);if(autoCommit)await gitWorkspaceAction(p,'commit',{message:msg});});
+ box.append(append(el('section','git-inspector-commit'),append(el('div','git-inspector-group-head'),icon('check'),el('strong','',tr('Criar commit')),badge(g.staged.length)),commit,manual,providers.length?append(el('div','git-inspector-ai'),pick,iconButton('spark',tr('Gerar mensagem com IA'),()=>suggest(false),!ready),button(tr('Commit com IA'),()=>suggest(true),{cls:'btn small',ico:'spark',disabled:!ready})):null,el('small','muted',tr('Somente arquivos no stage entram no commit.'))));
+ if(g.history?.length)box.append(append(el('section','git-inspector-group'),append(el('div','git-inspector-group-head'),el('strong','',tr('Histórico de commits')),el('span','spacer'),iconButton('book',tr('Ver histórico completo'),()=>{gitWorkspaceTabs.set(p.id,'history');showGitWorkspace(p);})),...g.history.slice(0,3).map(h=>append(el('div','git-inspector-history'),el('span','git-history-dot'),append(el('div'),el('strong','truncate',h.title),el('small','muted',h.hash.slice(0,8)+' · '+fmt(h.at)))))));
+ if(gitOutput.has(p.id))box.append(append(el('details','git-inspector-output'),el('summary','',tr('Último resultado')),el('pre','git-output',gitOutput.get(p.id))));
+}
+// Refresh local observations periodically while the Git tab is in use.
+setInterval(()=>{const node=document.querySelector('[data-git-inspector]'),p=project();if(node&&p&&node.dataset.gitInspector===p.id&&!node.contains(document.activeElement)&&!gitInspectorOperations.has(p.id)&&!state.gitBusy?.includes(p.id))void refreshGitWorkspace(p);},15000);

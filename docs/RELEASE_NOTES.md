@@ -2,10 +2,11 @@
 
 Estúdio de engenharia de software com agentes de IA, código aberto e licença MIT.
 
-## Novidades da v0.1.5
+## Novidades da v0.1.6
 
-- Abra o terminal integrado diretamente na visão do projeto, na pasta selecionada ou pela conexão SSH cadastrada.
-- Acesso independente de modelo de IA e conversa, com retorno à visão do projeto.
+- Git diretamente no painel lateral do chat: consulte alterações, visualize diffs, prepare arquivos no stage e crie commits manuais ou com IA.
+- Fetch, pull fast-forward, publicação da branch de trabalho e histórico, com as confirmações já utilizadas pelo estúdio.
+- Listas compactas, status por arquivo e preparação de exclusões Git previamente realizadas.
 
 ## Downloads
 

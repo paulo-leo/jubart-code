@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.6] — Preview
+
+- Guia Git no painel lateral do chat: branch atual, alterações e stage separados, diff textual, commits manuais e com IA, fetch, pull, push e histórico.
+- Mostra arquivos adicionados, modificados e removidos; permite preparar exclusões já existentes, sem apagar arquivos.
+- Mantém revisão explícita e as proteções das operações Git existentes.
+
 ## [0.1.5] — Preview
 
 - Adiciona abertura direta do terminal integrado na visão do projeto, usando a pasta local ou a conexão SSH configurada, sem exigir conversa ou modelo de IA.

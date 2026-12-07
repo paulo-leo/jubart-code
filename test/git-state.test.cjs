@@ -130,3 +130,19 @@ test('fetch and fast-forward pull check origin and preserve a dirty worktree, wi
   assert.equal((await git.inspect(p)).head,target);assert.equal(await fs.readFile(path.join(p.directory,'README.md'),'utf8'),'new');assert.equal(fetches,2);
  });
 });
+
+test('Git inspector observes unstaged, staged, new and deleted files and safely previews textual diffs',async t=>{
+ const exe=await git.findLocalProgram('git');if(!exe)return t.skip('Git ausente');
+ await fixture(async p=>{
+  const local=args=>run(exe,args,{cwd:p.directory});await git.initialize(p);await local(['config','user.name','Fixture']);await local(['config','user.email','fixture@example.test']);
+  await fs.writeFile(path.join(p.directory,'README.md'),'Original\n');await fs.writeFile(path.join(p.directory,'delete.txt'),'Delete me\n');
+  await git.stageSelected(p,(await git.stageInventory(p)).files);await git.execute(p,await git.prepare(p,'commit',{message:'Initial fixture'}));
+  await fs.writeFile(path.join(p.directory,'README.md'),'Modified\n');await fs.writeFile(path.join(p.directory,'new.txt'),'New file\n');await fs.unlink(path.join(p.directory,'delete.txt'));await fs.writeFile(path.join(p.directory,'.env'),'FIXTURE=local');
+  let g=(await git.workspace(p)).value;assert.equal(g.changes.files.find(f=>f.path==='README.md').worktree,'M');assert.ok(g.changes.files.find(f=>f.path==='new.txt').untracked);assert.equal(g.changes.files.find(f=>f.path==='delete.txt').worktree,'D');assert.ok(!g.changes.files.some(f=>f.path==='.env'));assert.ok(g.changes.skipped>=1);
+  const diff=await git.fileDiff(p,'README.md');assert.match(diff.text,/-Original/);assert.match(diff.text,/\+Modified/);assert.match((await git.fileDiff(p,'new.txt')).text,/\+New file/);assert.match((await git.fileDiff(p,'delete.txt')).text,/-Delete me/);
+  await assert.rejects(()=>git.fileDiff(p,'.env'));await assert.rejects(()=>git.fileDiff(p,'../README.md'));
+  const selected=g.inventory.files.filter(f=>['README.md','delete.txt'].includes(f.path));assert.equal(selected.length,2);assert.equal(selected.find(x=>x.path==='delete.txt').deleted,true);
+  await git.stageSelected(p,selected);g=(await git.workspace(p)).value;assert.equal(g.changes.files.find(f=>f.path==='README.md').index,'M');assert.equal(g.changes.files.find(f=>f.path==='delete.txt').index,'D');assert.match((await git.fileDiff(p,'README.md',true)).text,/\+Modified/);
+  await fs.writeFile(path.join(p.directory,'config.txt'),'password=secretfixture123\n');await assert.rejects(()=>git.fileDiff(p,'config.txt'),/credencial/);
+ });
+});

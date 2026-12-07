@@ -37,7 +37,7 @@ async function branches(s){
  const output=String((await s.local(['for-each-ref','--format=%(refname:short)%00%(objectname)%00%(upstream:short)','refs/heads'])).stdout);
  return output.split(/\r?\n/).flatMap(line=>{const [name,head,upstream]=line.split('\0');try{branchName(name);if(hasSecret(name))return [];return [{name,head,upstream:hasSecret(upstream)?'':upstream||''}];}catch{return [];}});
 }
-async function workspace(project,options){return gitReadState(project,async s=>{const g=await snapshot(s);return {...g,branches:await branches(s),inventory:await stageInventory(project,options),history:await logSession(s)};},options);}
+async function workspace(project,options){return gitReadState(project,async s=>{const g=await snapshot(s);return {...g,branches:await branches(s),inventory:await stageInventory(project,options),changes:await changesSession(s),history:await logSession(s)};},options);}
 async function inspect(project,options){return snapshot(await session(project,options));}
 function compareUrl(git,base){base=branchName(base);if(!git.repository||!git.branch||git.branch===base)throw Error('Selecione uma branch diferente da base e um origin GitHub.');return 'https://github.com/'+git.repository+'/compare/'+encodeURIComponent(base)+'...'+encodeURIComponent(git.branch)+'?expand=1';}
 async function prepare(project,kind,raw,options){const s=await session(project,options),g=await snapshot(s);if(kind==='branch'){const name=branchName(raw.name);if(name===g.branch)throw Error('Branch já selecionada.');return {kind,name,git:g,detail:'Cria e seleciona a branch local '+name+'. Não publica arquivos.'};}
@@ -62,7 +62,7 @@ async function prepare(project,kind,raw,options){const s=await session(project,o
   if(g.stagedUnsafe)throw Error('Revise os arquivos sensíveis no terminal.');
   files.forEach(stagePath);return {kind,files:[...new Set(files)],git:g,detail:'Retirar do stage, preservando arquivos locais:\n'+files.join('\n')};
  }
- if(kind==='commit'){const message=text(raw.message,500);if(!message||!g.staged.length)throw Error('Adicione arquivos ao stage pelo Git antes de criar o commit.');if(g.stagedUnsafe)throw Error('O stage contém um caminho possivelmente sensível. Revise no terminal.');return {kind,message,git:g,detail:'Arquivos preparados no stage:\n'+g.staged.join('\n').slice(0,5000)};}
+ if(kind==='commit'){const message=text(raw.message,500);if(!message||!g.staged.length)throw Error('Adicione arquivos ao stage pelo Git antes de criar o commit.');if(g.stagedUnsafe)throw Error('O stage contém um caminho possivelmente sensível. Revise no terminal.');return {kind,message,git:g,detail:'Mensagem: '+message+'\nArquivos preparados no stage:\n'+g.staged.join('\n').slice(0,5000)};}
  const base=branchName(raw.base);compareUrl(g,base);if(!g.head||g.dirty)throw Error('Conclua ou revise as alterações locais antes de publicar ou abrir PR.');if(kind==='push'){if(['main','master'].includes(g.branch)||g.branch===base)throw Error('Publique uma branch de trabalho, não a branch principal.');return {kind,base,git:g,detail:'Publicará os commits desta branch em '+g.repository+'; sem force.'};}
  if(kind==='pr'){if(!g.ghAvailable)throw Error('GitHub CLI não instalado. Use o formulário no GitHub.');const title=text(raw.title,200),body=text(raw.body||'',8000);if(!title)throw Error('Informe título do Pull Request.');return {kind,base,title,body,draft:raw.draft===true,git:g,detail:'Abrirá um Pull Request em '+g.repository+' · '+g.branch+' → '+base+' (não fará merge).'};}
  throw Error('Operação Git não suportada.');}
@@ -100,9 +100,34 @@ async function setOrigin(project,raw,options){
  await s.local(['remote','add','origin',target.url]);return snapshot(s);
 }
 const stagePath=value=>{if(hasSecret(value))throw Error('Caminho sensível.');if(value==='.gitignore')return value;return require('./security.cjs').relativeReadFile(value);};
+async function changesSession(s){
+ let raw;try{raw=String((await s.local(['status','--porcelain=v1','-z','--untracked-files=all','--no-renames'])).stdout);}catch{return {files:[],total:null,skipped:0,limited:true,unavailable:true};}
+ const records=raw.split('\0').filter(Boolean),files=[];
+ for(const row of records.slice(0,500)){
+  const code=row.slice(0,2),file=row.slice(3);
+  if(!/^[ MTADRCU?!]{2}$/.test(code)||row[2]!==' ')continue;
+  try{stagePath(file);files.push({path:file,index:code[0],worktree:code[1],untracked:code==='??'});}catch{}
+ }
+ return {files,total:records.length,skipped:Math.min(records.length,500)-files.length,limited:records.length>500};
+}
+async function fileDiff(project,file,staged=false,options){
+ file=stagePath(file);const s=await session(project,options),changes=await changesSession(s),row=changes.files.find(x=>x.path===file);
+ if(!row)throw Error('Arquivo fora das alterações verificadas. Atualize o Git.');
+ const actual=await require('./projects.cjs').inspect(project,file,{allowMissing:true,pathPolicy:stagePath});
+ let output='';
+ if(row.untracked&&!staged){
+  if(!actual.exists)throw Error('Arquivo alterado. Atualize o Git.');
+  output='Novo arquivo: '+file+'\n'+actual.text.split(/\r?\n/).map(x=>'+'+x).join('\n');
+ }else{
+  try{output=String((await s.local(['--literal-pathspecs','diff',...(staged?['--cached']:[]),'--no-ext-diff','--no-textconv','--no-color','--no-renames','--unified=3','--',file])).stdout);}
+  catch(e){if(e.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER')throw Error('Diff muito grande. Consulte o arquivo no editor.');throw Error('Não foi possível consultar o diff.');}
+ }
+ if(hasSecret(output))throw Error('Diff pode conter credenciais; visualização protegida.');
+ const limited=output.length>64000;return {path:file,staged:staged===true,text:output.slice(0,64000),limited};
+}
 async function stageInventory(project,options){
  const s=await session(project,options),raw=String((await s.local(['ls-files','--modified','--others','--exclude-standard','-z','--'])).stdout),paths=[...new Set(raw.split('\0').filter(Boolean))],files=[];
- for(const file of paths.slice(0,250)){try{const r=await require('./projects.cjs').inspect(project,file,{pathPolicy:stagePath});files.push({path:file,hash:r.hash});}catch{}}
+ for(const file of paths.slice(0,250)){try{const r=await require('./projects.cjs').inspect(project,file,{allowMissing:true,pathPolicy:stagePath});if(r.exists){files.push({path:file,hash:r.hash});continue;}const record=String((await s.local(['--literal-pathspecs','ls-files','--stage','-z','--',file])).stdout);if(/^100(?:644|755) [a-f0-9]{40,64} 0\t/.test(record)&&record.endsWith('\t'+file+'\0')&&record.split('\0').filter(Boolean).length===1)files.push({path:file,hash:sha('deleted:'+record),deleted:true});}catch{}}
  return {files,total:paths.length,limited:paths.length>250,skipped:paths.length-files.length};
 }
 async function stageSelected(project,selected,options){
@@ -123,4 +148,4 @@ async function pullRequests(project,options){const s=await session(project,optio
 // Commit suggestions deliberately expose only staged metadata, never file contents.
 function commitSuggestionContext(g){if(!g.staged.length||g.stagedUnsafe)throw Error('Prepare arquivos seguros no stage antes de gerar a mensagem.');return JSON.stringify({branch:g.branch,staged:g.staged.slice(0,100)});}
 function commitSuggestion(answer){return text(String(answer||'').trim().split(/\r?\n/)[0].replace(/^(?:["'`])|(?:["'`])$/g,'').trim(),500)||(()=>{throw Error('O provedor não retornou uma mensagem.');})();}
-module.exports={workspace,commitSuggestionContext,commitSuggestion,publicationIntent,initialize,setOrigin,stageInventory,stageSelected,log,timeline,inspectState,pullRequests,findLocalProgram,githubRemote,branchName,compareUrl,inspect,prepare,execute};
+module.exports={workspace,fileDiff,commitSuggestionContext,commitSuggestion,publicationIntent,initialize,setOrigin,stageInventory,stageSelected,log,timeline,inspectState,pullRequests,findLocalProgram,githubRemote,branchName,compareUrl,inspect,prepare,execute};

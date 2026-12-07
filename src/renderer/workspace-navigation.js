@@ -317,11 +317,11 @@ function chatActivity(p){
 }
 function chatInspector(p){
  const box=el('aside','chat-inspector'),active=state.runs.filter(r=>r.projectId===p.id&&projectActive(r)).length,tabs=el('nav','chat-inspector-tabs');
- for(const [key,label,ico] of [['files','Arquivos','folder'],['activity','Atividade','agent'],['context','Contexto','layers']]){
-  const b=button(wsText(label),()=>{chatInspectorTab=key;render();},{cls:'chat-inspector-tab '+(chatInspectorTab===key?'selected':''),ico});b.dataset.inspectorTab=key;b.setAttribute('aria-current',chatInspectorTab===key?'page':'false');if(key==='activity'&&active)b.append(el('span','chat-inspector-live-count',active));tabs.append(b);
+ for(const [key,label,ico] of [['files','Arquivos','folder'],['activity','Atividade','agent'],['context','Contexto','layers'],['git','Git','git']]){
+  const b=button(wsText(label),()=>{chatInspectorTab=key;render();if(key==='git')void refreshGitWorkspace(p);},{cls:'chat-inspector-tab '+(chatInspectorTab===key?'selected':''),ico});b.dataset.inspectorTab=key;b.setAttribute('aria-current',chatInspectorTab===key?'page':'false');if(key==='activity'&&active)b.append(el('span','chat-inspector-live-count',active));tabs.append(b);
  }
  const head=append(el('div','chat-inspector-head'),append(el('div','chat-inspector-project'),projectAvatar(p),append(el('div'),el('strong','truncate',p.name),el('small','muted',wsText('Espaço do projeto')))),iconButton('close',wsText('Ocultar painel do projeto'),()=>{chatInspectorOpen=false;render();}));
- const content=chatInspectorTab==='files'?chatFiles(p):chatInspectorTab==='activity'?chatActivity(p):contextPane({embedded:true});
+ const content=chatInspectorTab==='files'?chatFiles(p):chatInspectorTab==='activity'?chatActivity(p):chatInspectorTab==='git'?gitInspectorPanel(p):contextPane({embedded:true});
  box.id='chat-project-inspector';return append(box,head,tabs,content);
 }
 function chatActionFailed(m){return !m.pending&&(m.error===true||/Solicitação de ação inválida; nenhuma ação inválida foi executada\./i.test(m.text||''));}
