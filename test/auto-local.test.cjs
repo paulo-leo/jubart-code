@@ -245,3 +245,27 @@ test('authorized documentation updates do not need per-file review; source reads
  let calls=0;const e=new Engine({store,run:async(_pr,_k,m)=>{calls++;if(calls===1)return 'Lendo o guia.\n'+block('jubart-actions',[{kind:'read_file',path:'docs/setup.md',reason:'Consultar versão atual'}]);assert.match(m.at(-1).content,/Original fixture/);return 'Guia atualizado.\n'+block('jubart-files',[{path:'docs/setup.md',content:'# Guia atualizado'}]);}});
  try{const {runId}=await e.send({threadId:t.id,prompt:'Atualize a documentação docs/setup.md',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.equal(m.proposals[0].state,'applied');assert.equal(m.proposals[0].automatic,true);assert.equal(await fs.readFile(path.join(p.directory,'docs/setup.md'),'utf8'),'# Guia atualizado');assert.equal(m.webDelivery,undefined);assert.equal(calls,2);}finally{e.dispose();}
 }));
+
+test('automatic delivery validates and repairs supported JavaScript without a model-requested diagnosis',()=>fixture(async({p,store,t})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.mkdir(path.join(p.directory,'src'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,'src/main.js'),'const before = true;');
+ let calls=0;const engine=new Engine({store,run:async(_p,_k,m)=>{
+  if(++calls===1)return 'Vou editar.\n'+block('jubart-files',[{path:'src/main.js',content:'const broken = ;'}]);
+  assert.match(m.at(-1).content,/sintaxe da proposta falhou/);
+  assert.equal(await fs.readFile(path.join(p.directory,'src/main.js'),'utf8'),'const before = true;');
+  return 'Aguardando aplicação manual.\n'+block('jubart-files',[{path:'src/main.js',content:'const after = true;'}]);
+ }});
+ try{const {runId}=await engine.send({threadId:t.id,prompt:'Melhore a interface em src/main.js',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete');const m=t.messages.at(-1);assert.equal(calls,2);assert.equal(await fs.readFile(path.join(p.directory,'src/main.js'),'utf8'),'const after = true;');assert.ok(m.actions.some(a=>a.candidate&&a.state==='error'));assert.ok(m.actions.some(a=>a.candidate&&a.state==='complete'));assert.doesNotMatch(m.text,/Aguardando aplicação manual/);assert.match(m.text,/alterado\(s\) e conferido/);assert.match(m.text,/sintaxe foi validada/);}finally{engine.dispose();}
+}));
+
+test('automatic creation repairs invalid JSON and checks ES modules against the proposed manifest before writing',()=>fixture(async({p,store,t})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ let calls=0;const engine=new Engine({store,run:async(_p,_k,m)=>{
+  if(++calls===1)return block('jubart-files',[{path:'package.json',content:'{"type":"module",}'},{path:'src/main.js',content:'export const valid = true;'}]);
+  assert.match(m.at(-1).content,/JSON inválido/);
+  await assert.rejects(fs.access(path.join(p.directory,'package.json')));
+  return block('jubart-files',[{path:'package.json',content:'{"type":"module"}'},{path:'src/main.js',content:'export const valid = true;'}]);
+ }});
+ try{const {runId}=await engine.send({threadId:t.id,prompt:'Crie uma aplicação JavaScript com módulos ES',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete',t.messages.at(-1).text);const m=t.messages.at(-1);assert.equal(calls,2);assert.equal(JSON.parse(await fs.readFile(path.join(p.directory,'package.json'),'utf8')).type,'module');assert.ok(m.proposals.every(f=>f.state==='applied'));assert.ok(m.actions.some(a=>a.candidate&&a.path==='package.json'&&a.state==='error'));assert.ok(m.actions.some(a=>a.candidate&&a.path==='src/main.js'&&a.state==='complete'));}finally{engine.dispose();}
+}));

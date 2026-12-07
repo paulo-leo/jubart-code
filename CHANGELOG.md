@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2] — Preview
+
+- Substitui o cursor de streaming por uma baleia animada, com bolhas discretas e suporte a movimento reduzido.
+- Mantém a animação contínua durante a chegada de novos trechos de texto.
+- Valida automaticamente propostas autorizadas de JavaScript e JSON antes da gravação e tenta corrigir erros de sintaxe.
+- Apresenta o resultado confirmado pelos recibos locais, com distinção entre arquivos gravados, prévia, testes e ações que ainda exigem autorização.
+
 ## [0.1.1] — Preview
 
 - Corrige o caminho do auxiliar de terminal node-pty no macOS, evitando a duplicação de app.asar.unpacked.

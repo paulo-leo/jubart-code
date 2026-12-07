@@ -86,6 +86,10 @@ function updateExecutionClocks(){
  const now=Date.now();for(const n of document.querySelectorAll('[data-execution-since]'))n.textContent=elapsedLabel(now-Number(n.dataset.executionSince));
 }
 setInterval(updateExecutionClocks,1000);
+function streamWake(){
+ const wake=append(el('div','chat-stream-wake'),append(el('span','wake-mascot'),img('assets/whale.svg')),append(el('span','wake-bubbles'),el('i'),el('i'),el('i')),el('span','wake-trail'));
+ wake.setAttribute('aria-hidden','true');return wake;
+}
 function processingIndicator(m){
  const tr=JubartI18n.text,a=m.activity,events=Array.isArray(a?.events)?a.events:[],started=a?.startedAt||Date.parse(m.at),latest=events.at(-1),pending=m.pending===true;
  const details=el('details','chat-execution'+(pending?' active':''));details.dataset.executionMessage=m.id;details.open=chatExecutionOpen.has(m.id);

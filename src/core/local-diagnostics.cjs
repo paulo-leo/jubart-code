@@ -30,7 +30,7 @@ function runNode(exe,args,{root,input='',signal}={}){
   child.stdin.end(input);
  });
 }
-async function run(project,check,relative,{signal,resolve=findLocalProgram,execute=runNode,candidate,pythonResolve,pythonExecute}={}){
+async function run(project,check,relative,{signal,resolve=findLocalProgram,execute=runNode,candidate,pythonResolve,pythonExecute,candidateModuleType}={}){
  const file=validate(check,relative),label=command(check,file)+(candidate!==undefined?' · proposta em memória':'');
  if(check==='analysis')return analysis.run(project,file??undefined,{signal,...(pythonResolve?{resolve:pythonResolve}:{}),...(pythonExecute?{execute:pythonExecute}:{})});
  try{
@@ -47,7 +47,8 @@ async function run(project,check,relative,{signal,resolve=findLocalProgram,execu
   if(candidate!==undefined){if(typeof candidate!=='string'||Buffer.byteLength(candidate)>256*1024||candidate.includes('\0')||hasSecret(candidate))throw Error('Proposta inválida ou contém possível credencial.');observed={text:candidate};}
   else observed=await projects.inspect(project,file);
   let mode=file.endsWith('.cjs')?'commonjs':'module';
-  if(file.endsWith('.js')){try{const manifest=await projects.inspect(project,'package.json');mode=JSON.parse(manifest.text).type==='module'?'module':'commonjs';}catch{mode='commonjs';}}
+  if(file.endsWith('.js')&&candidate!==undefined&&['module','commonjs'].includes(candidateModuleType))mode=candidateModuleType;
+  else if(file.endsWith('.js')){try{const manifest=await projects.inspect(project,'package.json');mode=JSON.parse(manifest.text).type==='module'?'module':'commonjs';}catch{mode='commonjs';}}
   const args=['--check','--input-type='+mode],r=await execute(exe,args,{root,input:observed.text,signal});
   return {...r,command:label,output:r.output|| (r.state==='complete'?'Sintaxe JavaScript válida (não executada).':'Não foi possível validar a sintaxe.'),...(observed.hash?{hash:observed.hash}:{})};
  }catch(e){return {state:signal?.aborted?'cancelled':'error',command:label,output:fail(e),exitCode:null};}

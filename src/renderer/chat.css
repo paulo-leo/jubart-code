@@ -21,8 +21,22 @@
 .markdown .code-block pre{margin:0;padding:13px 14px;max-height:560px;overflow:auto;white-space:pre;line-height:1.6;font:12.5px/1.6 var(--mono);border:0;background:var(--side);color:var(--text)}
 .markdown .code-block code{font:inherit;font-family:var(--mono);display:block;tab-size:4}
 .hljs-comment,.hljs-quote{color:var(--syntax-comment);font-style:italic}.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-meta,.hljs-doctag{color:var(--syntax-keyword)}.hljs-string,.hljs-regexp,.hljs-template-tag,.hljs-template-variable,.hljs-addition{color:var(--syntax-string)}.hljs-number,.hljs-symbol,.hljs-bullet,.hljs-attribute{color:var(--syntax-number)}.hljs-title,.hljs-function,.hljs-section,.hljs-title.function_{color:var(--syntax-function)}.hljs-type,.hljs-built_in,.hljs-title.class_,.hljs-name,.hljs-tag{color:var(--syntax-type)}.hljs-variable,.hljs-property,.hljs-attr,.hljs-params{color:var(--syntax-variable)}.hljs-operator,.hljs-punctuation{color:var(--syntax-operator)}.hljs-deletion{color:var(--bad)}.hljs-emphasis{font-style:italic}.hljs-strong{font-weight:700}
-.md-streaming:after{content:'';display:inline-block;vertical-align:middle;width:5px;height:12px;border-radius:2px;background:var(--chat-link,var(--accent));animation:chat-cursor 1.2s ease-in-out infinite}
-@keyframes chat-cursor{0%,100%{opacity:.25}50%{opacity:1}}
+/* A quiet, theme-aware wake follows streaming text without rebuilding the animation. */
+.chat-stream-wake{display:flex;align-items:center;gap:8px;width:max-content;height:24px;margin:8px 0 0;color:var(--chat-link,var(--accent));pointer-events:none}
+.chat-stream-wake .wake-mascot{position:relative;width:24px;height:24px;display:grid;place-items:center;flex:none;border-radius:50%;background:color-mix(in srgb,currentColor 9%,transparent)}
+.chat-stream-wake .wake-mascot img{width:20px;height:20px;animation:stream-swim 2.4s ease-in-out infinite}
+.chat-stream-wake .wake-mascot::after{content:'';position:absolute;inset:0;border-radius:50%;border:1px solid currentColor;opacity:.38;animation:stream-ripple 2.4s ease-out infinite}
+.chat-stream-wake .wake-bubbles{display:flex;align-items:center;gap:4px}
+.chat-stream-wake .wake-bubbles i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.3;animation:stream-bubble 1.5s ease-in-out infinite}
+.chat-stream-wake .wake-bubbles i:nth-child(2){animation-delay:.18s}
+.chat-stream-wake .wake-bubbles i:nth-child(3){animation-delay:.36s}
+.chat-stream-wake .wake-trail{width:38px;height:2px;border-radius:4px;background:linear-gradient(90deg,currentColor,transparent);opacity:.45;transform-origin:left;animation:stream-trail 2.4s ease-in-out infinite}
+@keyframes stream-swim{0%,100%{transform:translateY(1px) rotate(-4deg)}50%{transform:translateY(-2px) rotate(4deg)}}
+@keyframes stream-ripple{0%{transform:scale(.85);opacity:.5}85%,100%{transform:scale(1.32);opacity:0}}
+@keyframes stream-bubble{0%,100%{transform:translateY(2px) scale(.8);opacity:.3}45%{transform:translateY(-3px) scale(1.1);opacity:.95}}
+@keyframes stream-trail{0%,100%{transform:scaleX(.45);opacity:.25}50%{transform:scaleX(1);opacity:.65}}
+@media(prefers-reduced-motion:reduce){.chat-stream-wake *, .chat-stream-wake .wake-mascot::after{animation:none!important}}
+@media(forced-colors:active){.chat-stream-wake{color:Highlight}.chat-stream-wake .wake-bubbles i{background:Highlight;forced-color-adjust:none}}
 /* The phase offset keeps animation motion continuous during streamed re-renders. */
 .chat-pane,.appearance-preview{background:var(--chat-bg,var(--bg));isolation:isolate;--motion-factor:1;--atmosphere-strength:.76}
 .chat-pane[data-intensity=subtle],.appearance-preview[data-intensity=subtle]{--atmosphere-strength:.37}
@@ -73,7 +87,7 @@
 .appearance-custom{display:flex;flex-direction:column;gap:9px;margin:8px 0 12px;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--side)}.appearance-custom[hidden]{display:none}.appearance-color-row{display:flex;align-items:center;gap:10px}.appearance-color-sample{width:38px;height:38px;border:1px solid var(--line-hover);border-radius:7px;flex:none}.appearance-color-row .field{margin:0;flex:1;min-width:0}.appearance-color-row input{font-family:var(--mono);text-transform:uppercase}
 .appearance-palette{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}.appearance-swatch{border-radius:6px;height:29px;border:1px solid var(--line-hover)}.appearance-swatch[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}.appearance-range{display:grid;grid-template-columns:58px minmax(0,1fr) 29px;align-items:center;gap:8px;color:var(--muted);font-size:11px}.appearance-range output{text-align:right;font-family:var(--mono)}.appearance-range input{appearance:none;width:100%;height:6px;padding:0;border:0;border-radius:5px;background:linear-gradient(90deg,var(--range-start),var(--range-end))}.appearance-range input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:var(--text);border:2px solid var(--side);border-radius:50%;cursor:pointer}.appearance-error{color:var(--bad);font-size:11px}.appearance-error[hidden]{display:none}.appearance-effect-note{font-size:11px;color:var(--muted);margin-top:-4px}.appearance-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:800px){.markdown th,.markdown td{padding:8px 9px;font-size:12px}.chat-column{padding:20px 16px}.appearance-two{gap:7px}}
-@media(prefers-reduced-motion:reduce){.chat-ambient{display:none!important}.composer.busy,.composer.busy::before,.ai-signal-ring,.ai-signal-dot,.ai-activity-title strong,.md-streaming:after{animation:none!important}.ai-activity-title strong{color:var(--chat-fg,var(--text))}}
+@media(prefers-reduced-motion:reduce){.chat-ambient{display:none!important}.composer.busy,.composer.busy::before,.ai-signal-ring,.ai-signal-dot,.ai-activity-title strong{animation:none!important}.ai-activity-title strong{color:var(--chat-fg,var(--text))}}
 @media(forced-colors:active){.chat-ambient{display:none!important}.chat-pane,.appearance-preview{background:Canvas!important;color:CanvasText!important}.composer.busy{background:Canvas!important;border-color:Highlight!important;box-shadow:none}.composer.busy::before{display:none}.ai-activity-title strong{color:CanvasText!important}}
 
 /* Three mutually exclusive choices, without a dropdown or OS popup. */
