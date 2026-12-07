@@ -26,7 +26,7 @@ function collectPageChrome(view){
    if(projectTab==='agents'&&body?.firstElementChild?.matches('.project-run-banner'))chrome.append(body.firstElementChild);
    // The tab-specific controls remain immediately visible. General project
    // actions move to the floating menu alongside them.
-   const heroActions=head.querySelector('.project-hero-actions');if(heroActions){addActions([...heroActions.querySelectorAll(':scope > button')]);heroActions.classList.add('floating-source');}
+   const heroActions=head.querySelector('.project-hero-actions');if(heroActions){addActions([...heroActions.querySelectorAll(':scope > button:not(.project-open-terminal)')]);}
   }else{
    const quick=body?.querySelector(':scope > .project-quick-tools');if(quick){addActions([...quick.querySelectorAll(':scope > button')]);quick.classList.add('floating-source');}
   }
@@ -44,7 +44,7 @@ function collectPageChrome(view){
  // takes precedence over less common actions.
  for(const group of chrome.querySelectorAll('.page-heading > .button-row,.project-hero-actions,.project-section-head > .button-row,.project-run-controls,.section-title > .button-row')){
   const buttons=[...group.querySelectorAll(':scope > button')].filter(b=>!actions.includes(b));if(buttons.length<3)continue;
-  const ranked=[...buttons].sort((a,b)=>Number(b.classList.contains('primary'))-Number(a.classList.contains('primary')));addActions(ranked.slice(2));
+  const ranked=[...buttons].sort((a,b)=>Number(b.classList.contains('primary'))-Number(a.classList.contains('primary')));addActions(ranked.slice(group.matches('.project-hero-actions')?3:2));
  }
  // Team controls and tabs remain pinned inside the active team panel.
  if(page==='teams'){

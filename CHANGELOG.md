@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.5] — Preview
+
+- Adiciona abertura direta do terminal integrado na visão do projeto, usando a pasta local ou a conexão SSH configurada, sem exigir conversa ou modelo de IA.
+- Mantém acesso visível ao terminal e permite voltar à visão do projeto.
+
 ## [0.1.4] — Preview
 
 - Formulários declarativos no chat, especialista de coleta de informações, validação dos campos e retomada da mesma conversa.

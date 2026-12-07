@@ -1234,6 +1234,21 @@ if(ownsInstance)app.whenReady().then(async()=>{
    }
    console.log('Git: cinco subabas independentes, seleção de arquivos, stage, sugestão de commit e navegação no projeto e chat validados.');quitting=true;app.quit();return;
   }
+  if(process.argv.includes('--smoke-project-terminal')){
+   const ev=code=>win.webContents.executeJavaScript(code),p=await projects.createProject(app.getPath('userData'),'Terminal sem IA');store.data.projects.push(p);store.data.providers=[];store.data.settings.simpleView=true;await store.save();
+   const count=store.data.threads.length;
+   await ev('openPage("project")');if(!await waitWindow(()=>ev('state.projects.some(p=>p.id==='+JSON.stringify(p.id)+')')))throw Error('Projeto de teste ausente.');
+   await ev('chooseProject(state.projects.find(p=>p.id==='+JSON.stringify(p.id)+'));mode="chat";terminalDrawer=true;render()');
+   if(!await waitWindow(()=>ev('(()=>{const b=document.querySelector(".project-open-terminal");return !!b&&b.getBoundingClientRect().width>0;})()')))throw Error('Botão do terminal não está visível.');
+   await ev('document.querySelector(".project-open-terminal").click()');
+   if(!await waitWindow(()=>ev('page==="workspace"&&mode==="terminal"&&terminalId!==null&&!!document.querySelector(".terminal-tab.active")')))throw Error('Terminal não abriu na interface.');
+   const selected=await ev('terminalId'),session=terminalManager.list().find(s=>s.id===selected);
+   if(!session||session.cwd!==await projects.rootOf(p)||session.kind!=='local')throw Error('Terminal aberto em pasta incorreta.');
+   if(store.data.threads.length!==count)throw Error('Terminal criou conversa desnecessária.');
+   await ev('[...document.querySelectorAll(".top-actions button")].find(b=>b.title==="Voltar à visão do projeto").click()');
+   if(!await waitWindow(()=>ev('page==="project"&&!!document.querySelector(".project-open-terminal")')))throw Error('Retorno à visão do projeto falhou.');
+   terminalManager.close(session.id);console.log('Projetos: botão visível, terminal interativo na raiz selecionada, retorno e ausência de conversa/IA verificados.');quitting=true;app.quit();return;
+  }
   if(process.argv.includes('--smoke-project-editor')){
    const ev=code=>win.webContents.executeJavaScript(code),p=await projects.createProject(app.getPath('userData'),'Editor sem IA');store.data.projects.push(p);store.data.providers=[];store.data.settings.simpleView=true;await store.save();
    const count=store.data.threads.length;
