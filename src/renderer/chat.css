@@ -281,3 +281,7 @@
 .chat-diagram-display .product-diagram{min-width:340px;width:100%;max-width:100%;height:auto}
 .chat-diagram-expanded{max-height:65vh}.chat-diagram-expanded .product-diagram{min-width:480px}
 .chat-diagram-node-detail:not(:empty){display:flex;align-items:baseline;gap:8px;padding:8px 2px 0;font-size:11px;flex-wrap:wrap}.chat-diagram-node-detail p{margin:0;overflow-wrap:anywhere}
+
+/* Structured requirement intake in chat. */
+.chat-form-card{margin:12px 0;padding:14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:9px;background:var(--surface);min-width:0}
+.chat-form-header{display:flex;align-items:flex-start;gap:10px}.chat-form-header>div{flex:1;min-width:0}.chat-form-header p{margin:4px 0 0;overflow-wrap:anywhere}.chat-form-fields{display:grid;gap:12px;margin-top:14px}.chat-form-field{border:0;padding:0;margin:0;min-width:0}.chat-form-field legend{font-size:12px;font-weight:600;margin-bottom:6px;overflow-wrap:anywhere;max-width:100%}.chat-form-field input:not([type=radio]):not([type=checkbox]),.chat-form-field textarea,.chat-form-field select{width:100%;box-sizing:border-box}.chat-form-radio{display:flex;align-items:center;gap:8px;padding:5px 0}.chat-form-radio input{margin:0;width:auto;flex-shrink:0}.chat-form-answer{overflow-wrap:anywhere;white-space:pre-wrap}.chat-form-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}.chat-form-footer small{flex:1;min-width:150px}.chat-stage-receipt .state-waiting_input{background:#e4b65b}

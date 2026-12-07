@@ -35,3 +35,10 @@ O curador local recompõe a memória a cada solicitação. Em conversas extensas
 Peça ao agente um fluxograma, MER, diagrama UML (incluindo sequência e atividade), processo ou modelo técnico. O orquestrador pode selecionar o especialista de design ou de dados. A resposta inclui um desenho vetorial nativo com nós, setas e rótulos; clique em um nó para consultar seus detalhes. Expanda o desenho ou exporte SVG, PNG e JSON. **Editar no design** salva uma versão no projeto para edição humana ou refinamento. Ao solicitar mudanças no diagrama, a conversa reaproveita os dados declarativos anteriores.
 
 O cliente valida o esquema, os limites e as relações entre nós. O conteúdo gerado não é executado como HTML, SVG bruto, scripts ou comandos. Diagramas inválidos não são desenhados. A exportação e o salvamento exigem a escolha explícita do usuário.
+
+
+### Formulários dinâmicos e recuperação
+
+O especialista **Coleta de informações** pode produzir um formulário declarativo diretamente na conversa. Peça, por exemplo, “Crie um formulário dinâmico com o nome e o formato do documento”. Quando faltam informações essenciais, os agentes também podem solicitar campos de texto, texto longo, número, data, escolha e confirmação de uma opção. Preencha e selecione **Enviar respostas e continuar**: as respostas são validadas, registradas na conversa e encaminhadas ao provedor original. O formulário não solicita credenciais, não executa comandos e não concede permissões adicionais. Se a tarefa já tiver contexto suficiente, os agentes não precisam criar um formulário.
+
+No modo automático local, uma falha temporária do provedor permite uma nova tentativa da consulta isolada, preservando os recibos de leitura e sem repetir operações. Cancelamento manual, falta de autorização e limites de cobrança não são reexecutados por essa recuperação. Ao esgotar a tentativa, a execução é marcada como falha, não como concluída. Confirmações curtas como “então faça os ajustes” retomam o objetivo pendente da mesma conversa.

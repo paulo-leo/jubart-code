@@ -4581,5 +4581,14 @@
   "Revisão concluída · retomando a tarefa": "Review completed · resuming task",
   "Revisão registrada; não foi possível retomar a tarefa.": "Review recorded; the task could not be resumed.",
   "Editar no design": "Edit in Design",
-  "Exportar diagrama": "Export diagram"
+  "Exportar diagrama": "Export diagram",
+  "Aguardando respostas": "Awaiting answers",
+  "Respostas enviadas": "Answers submitted",
+  "Formulário encerrado": "Form closed",
+  "Enviar respostas e continuar": "Submit answers and continue",
+  "Respostas enviadas · retomando tarefa": "Answers submitted · resuming task",
+  "As respostas serão usadas na mesma conversa. Não informe credenciais.": "Answers will be used in the same conversation. Do not enter credentials.",
+  "Selecione uma opção": "Select an option",
+  "Repetindo consulta ao modelo após falha temporária": "Retrying model request after a temporary failure",
+  "Coleta de informações": "Information gathering"
 }

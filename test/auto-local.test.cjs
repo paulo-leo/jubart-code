@@ -391,3 +391,29 @@ test('validation delivery follow-up inherits an explicit preview goal but does n
  assert.equal(auto.validationDeliveryIntent('valide tudo e me entregue o resultado final','Explique o banco de dados'),false);
  assert.equal(auto.validationDeliveryIntent('Crie uma landing page, valide tudo e me entregue o resultado final',previous),false);
 });
+
+test('automatic follow-up retries the same request after a provider timeout; terminal failure is not complete',()=>fixture(async({p,store,t})=>{
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old</h1>');
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ let calls=0;
+ const e=new Engine({store,run:async()=>{calls++;if(calls===1)return 'Vou consultar.\n'+block('jubart-actions',[{kind:'read_file',path:'index.html',reason:'Conferir HTML'}]);if(calls===2)throw Object.assign(Error('Tempo limite do provedor.'),{code:'ETIMEDOUT'});return block('jubart-files',[{path:'index.html',content:'<h1>New</h1>'}]);}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore o visual da página HTML',providerId:'p'});await waitForTerminal(store,runId);assert.ok(calls>=3);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'<h1>New</h1>');assert.ok(t.messages.at(-1).activity.events.some(x=>x.phase==='provider_retry'));}finally{e.dispose();}
+}));
+test('form blocks changes until explicit answers, and same conversation gets the answers',()=>fixture(async({p,store,t})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ const spec={version:1,title:'Estilo',fields:[{id:'name',label:'Nome',type:'text',required:true}]};
+ let calls=0,context='';const e=new Engine({store,run:async(_p,_k,ms)=>{calls++;context=JSON.stringify(ms);return calls===1?'Escolha o título.\n'+block('jubart-form',spec):'Resposta recebida.';}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Crie um formulário dinâmico para configurar a página',providerId:'p'});await waitForTerminal(store,runId);
+ const m=t.messages.at(-1);assert.equal(m.forms[0].state,'pending');assert.equal(m.proposals.length,0);assert.equal(m.actions.length,0);assert.doesNotMatch(m.text,/jubart-form/);
+ const f=m.forms[0];f.answers=require('../src/core/chat-forms.cjs').answers(f,{name:'Projeto Marinho'});f.state='submitted';
+ const next=await e.send({threadId:t.id,prompt:'continue',providerId:'p',formContext:{formTitle:f.title,answers:f.answers},formOrigin:{messageId:m.id,formId:f.id}});await waitForTerminal(store,next.runId);
+ assert.match(context,/Projeto Marinho/);assert.equal(t.messages.filter(x=>x.formOrigin).length,1);
+ }finally{e.dispose();}
+}));
+
+test('exhausted follow-up timeout reports error and does not claim files written',()=>fixture(async({p,store,t})=>{
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old</h1>');
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ let calls=0;const e=new Engine({store,run:async()=>{if(++calls===1)return 'Vou conferir.\n'+block('jubart-actions',[{kind:'read_file',path:'index.html',reason:'Conferir HTML'}]);throw Object.assign(Error('Tempo limite do provedor.'),{code:'ETIMEDOUT'});}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore o visual da página HTML',providerId:'p'});const run=await waitForTerminal(store,runId);assert.equal(run.state,'error');assert.equal(calls,3);const m=t.messages.at(-1);assert.equal(m.error,true);assert.equal(m.proposals.length,0);assert.match(m.text,/Tempo limite/);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'<h1>Old</h1>');}finally{e.dispose();}
+}));

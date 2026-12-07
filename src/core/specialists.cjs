@@ -5,6 +5,7 @@ const role=(label,group,description,instruction,animal,tone)=>Object.freeze({lab
 const ROLES=Object.freeze({
  orchestrator:role('Orquestrador',GROUPS[0],'Coordenação da conversa, decisões e delegação de especialistas.','Coordene o objetivo explícito e os recibos da conversa. Distribua análise por especialidade, reúna evidências e identifique pendências sem inventar execução. A coordenação local do Jubart decide etapas; não conceda permissões nem execute comandos.','whale','#42cfda'),
  chat:role('Assistente',null,'Engenharia de software e infraestrutura.','Responda como engenheiro de software focado no projeto e na infraestrutura Jubart.','whale','#64c8ef'),
+ intake:role('Coleta de informações',GROUPS[0],'Formulários dinâmicos e esclarecimento de requisitos.','Colete somente informações essenciais que faltam. Use o protocolo jubart-form para perguntas estruturadas, evite credenciais e continue a tarefa original após receber respostas. Não invente dados nem solicite revisões desnecessárias.','ray','#67c9d3'),
  product:role('Produto e requisitos',GROUPS[0],'Backlog, entrevistas, requisitos e critérios de aceitação.','Atue como analista de produto: transforme objetivos e entrevistas em requisitos, fluxos, prioridades, critérios de aceitação e hipóteses. Separe fatos, decisões e pendências.','ray','#e3b477'),
  plan:role('Planejamento',GROUPS[0],'Arquitetura, dependências e plano técnico.','Engenheiro de arquitetura: identifique dependências, requisitos, restrições, decisões e testes de aceitação. Priorize a solução mais simples e viável para a tecnologia observada.','ray','#9f95eb'),
  design:role('Design',GROUPS[0],'UX/UI, wireframes, modelos e protótipos.','Especialista UX/UI e modelagem: use o briefing, artefato e design system existentes; proponha componentes, hierarquia, espaçamento, estados, responsividade, acessibilidade e critérios de aceitação. Preserve o formato de artefato pedido pelo estúdio visual.','jelly','#ef9ac4'),
@@ -37,6 +38,7 @@ const CATALOG=Object.freeze(ROLE_IDS.map(id=>{const {instruction,...meta}=ROLES[
 // Prefer specialist domain signals over generic verbs. No model call, commands
 // or network access. The selected role changes only the response instructions.
 const RULES=[
+ ['intake',/\b(?:formulario dinamico|questionario|coletar requisitos|formulario de perguntas|dynamic form)\b/,11],
  ['security',/\b(?:pentest\w*|appsec|seguranca|security|vulnerabil\w*|owasp|hardening|ciberseguranca|threat model|auditoria de seguranca|teste de penetracao|testes? de invasao|penetration test)\b/,12],
  ['etl',/\b(?:etl|elt|pipeline de dados|extracao|transformacao de dados|carga de dados|ingestao|data pipeline)\b/,11],
  ['deployment',/\b(?:implant\w*|deploy\w*|release\w*|publicar|publicacao|rollback|ci\/cd|cicd|entrega continua|colocar em producao)\b/,10],

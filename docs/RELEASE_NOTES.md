@@ -2,12 +2,11 @@
 
 Estúdio de engenharia de software com agentes de IA, código aberto e licença MIT.
 
-## Novidades da v0.1.3
+## Novidades da v0.1.4
 
-- Diagramas nativos na conversa: UML, MER, fluxogramas e processos, com expansão, exportação e edição visual.
-- Retomada após revisão, continuidade do contexto, rolagem e sinalização de agentes melhoradas.
-- Conversas por projeto, navegação compacta e novo rodapé de status.
-- Correções para pedidos de edição visual local e validação de prévias.
+- Formulários dinâmicos diretamente na conversa, com especialista de coleta de informações e retomada após o envio.
+- Recuperação de falhas temporárias do modelo no modo automático local; timeout não é cancelamento manual, e uma tarefa interrompida não aparece como concluída.
+- Melhor continuidade para confirmações informais como “então faça os ajustes”.
 
 ## Downloads
 

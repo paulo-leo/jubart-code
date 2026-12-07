@@ -55,6 +55,6 @@ function delivery(run,thread){
  const owner=run.stages.find(s=>s.id===run.orchestration?.ownerStageId),m=thread.messages.find(x=>x.id===owner?.messageId);
  const files=m?.proposals||[],applied=files.filter(x=>x.state==='applied'),pending=files.filter(x=>x.state==='review');
  const verified=applied.filter(p=>(m.projectWork?.checks||[]).some(c=>c.path===p.path&&c.hash===p.hash&&c.state==='complete'));
- return {state:run.state==='complete'?(pending.length?'review':'complete'):run.state,completed:run.stages.filter(s=>s.state==='complete').length,total:run.stages.length,applied:applied.length,verified:verified.length,pending:pending.length,ownerMessageId:m?.id||null};
+ return {state:run.state==='complete'?(m?.forms?.some(f=>f.state==='pending')||pending.length?'review':'complete'):run.state,completed:run.stages.filter(s=>s.state==='complete').length,total:run.stages.length,applied:applied.length,verified:verified.length,pending:pending.length,ownerMessageId:m?.id||null};
 }
 module.exports={plan,evidence,delivery};

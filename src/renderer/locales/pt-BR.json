@@ -4581,5 +4581,14 @@
   "Revisão concluída · retomando a tarefa": "Revisão concluída · retomando a tarefa",
   "Revisão registrada; não foi possível retomar a tarefa.": "Revisão registrada; não foi possível retomar a tarefa.",
   "Editar no design": "Editar no design",
-  "Exportar diagrama": "Exportar diagrama"
+  "Exportar diagrama": "Exportar diagrama",
+  "Aguardando respostas": "Aguardando respostas",
+  "Respostas enviadas": "Respostas enviadas",
+  "Formulário encerrado": "Formulário encerrado",
+  "Enviar respostas e continuar": "Enviar respostas e continuar",
+  "Respostas enviadas · retomando tarefa": "Respostas enviadas · retomando tarefa",
+  "As respostas serão usadas na mesma conversa. Não informe credenciais.": "As respostas serão usadas na mesma conversa. Não informe credenciais.",
+  "Selecione uma opção": "Selecione uma opção",
+  "Repetindo consulta ao modelo após falha temporária": "Repetindo consulta ao modelo após falha temporária",
+  "Coleta de informações": "Coleta de informações"
 }

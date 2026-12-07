@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.4] — Preview
+
+- Formulários declarativos no chat, especialista de coleta de informações, validação dos campos e retomada da mesma conversa.
+- Diferencia timeout de cancelamento; repete uma consulta isolada ao modelo em falha transitória no modo automático local, sem repetir operações.
+- Marca sínteses complementares interrompidas como falhas e preserva o objetivo em confirmações informais.
+
 ## [0.1.3] — Preview
 
 - Renderiza diagramas UML, MER e fluxogramas nativos no chat, com seleção de nós, expansão, exportação SVG/PNG/JSON e edição no Design.

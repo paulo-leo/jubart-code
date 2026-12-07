@@ -2,7 +2,7 @@
 // Only bounded, observable lifecycle events. Never persist model reasoning,
 // prompts, command arguments, raw provider events, or authentication data.
 const {relativeReadFile,hasSecret}=require('./security.cjs');
-const PHASES=new Set(['prepare','context_ready','stage_started','resolve_client','launch_client','client_started','session_ready','request_sent','response_connected','turn_started','model_wait','text_received','provider_finished','inspect','inspect_done','read_file','diagnose_local','git_status','apply_files','verify_files','preview_http','validation_prepare','validation_approval','validation_tests','validation_build','validation_dependencies','validation_start','followup','resume_asset','repair_actions','prepare_actions','prepare_files','complete','failed','cancelled']);
+const PHASES=new Set(['prepare','context_ready','stage_started','resolve_client','launch_client','client_started','session_ready','request_sent','response_connected','turn_started','model_wait','text_received','provider_finished','inspect','inspect_done','read_file','diagnose_local','git_status','apply_files','verify_files','preview_http','validation_prepare','validation_approval','validation_tests','validation_build','validation_dependencies','validation_start','followup','provider_retry','resume_asset','repair_actions','prepare_actions','prepare_files','complete','failed','cancelled']);
 function progress(message,phase,now=Date.now(),filePath){
  if(!PHASES.has(phase))return false;
  const a=message.activity||=( {events:[],startedAt:now} );
