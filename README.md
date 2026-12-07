@@ -39,7 +39,7 @@ Se você gosta da ideia, experimente, compartilhe feedback, abra uma [Issue](htt
 
 ## Estado do projeto
 
-Versão **0.1.0 — Preview**. O projeto está em desenvolvimento ativo, com instalação a partir do código-fonte. A distribuição é automatizada pelo GitHub Actions para Linux, Windows e macOS. Consulte [Releases](https://github.com/paulo-leo/jubart-code/releases) para baixar os instaladores assim que uma rodada de compilação e validação for concluída. A validação completa em sistemas reais e as assinaturas reconhecidas ainda estão em evolução. Consulte o [CHANGELOG](CHANGELOG.md), os [avisos de terceiros](THIRD_PARTY_NOTICES.md) e a [documentação](docs/guide).
+Versão **0.1.1 — Preview**. O projeto está em desenvolvimento ativo, com instalação a partir do código-fonte. A distribuição é automatizada pelo GitHub Actions para Linux, Windows e macOS. Consulte [Releases](https://github.com/paulo-leo/jubart-code/releases) para baixar os instaladores assim que uma rodada de compilação e validação for concluída. A validação completa em sistemas reais e as assinaturas reconhecidas ainda estão em evolução. Consulte o [CHANGELOG](CHANGELOG.md), os [avisos de terceiros](THIRD_PARTY_NOTICES.md) e a [documentação](docs/guide).
 
 ## Baixar o aplicativo
 
@@ -100,7 +100,7 @@ Abra **Documentação** no menu do Jubart Code ou use `/docs` no chat. Os guias 
 6. No painel de contexto, execute consultas Git ou scripts test/build existentes com as autorizações exibidas.
 7. Cadastre uma conexão Jubart ou MCP Streamable HTTP; no painel de contexto, vincule o projeto à instalação Jubart. Descubra o catálogo; escolha explicitamente um recurso de leitura para adicionar ao contexto do chat.
 
-## Funcionalidades da versão 0.1.0
+## Funcionalidades da versão 0.1.x
 
 - Aplicativo Electron para Linux, Windows e macOS; validação gráfica feita no Linux.
 - Conversas persistentes por projeto, novos chats, reutilização de prompt, interrupção, streaming de respostas.

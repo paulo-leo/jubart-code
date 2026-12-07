@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] — Preview
+
+- Corrige o caminho do auxiliar de terminal node-pty no macOS, evitando a duplicação de app.asar.unpacked.
+- Garante permissão de execução de spawn-helper antes da assinatura.
+- Melhora diagnósticos de empacotamento no GitHub Actions.
+
 ## [0.1.0] — Preview
 
 Primeira versão pública do código-fonte do Jubart Code, sob a licença MIT.

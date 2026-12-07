@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process'),asar=require('@electron/asar');
 const version=require('../package.json').version;
+if(process.env.GITHUB_ACTIONS==='true')process.on('uncaughtException',e=>{console.error('::error::'+String(e.message).replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A').slice(0,3000));process.exitCode=1;});
 const platform=process.platform,arch=process.argv[2]||process.arch,output=path.resolve(__dirname,'../release'),allowFallback=process.argv.includes('--allow-posix-fallback');
 if(arch!==process.arch)throw Error('Execute a verificação na arquitetura do pacote.');
 const candidates=fs.readdirSync(output,{withFileTypes:true}).filter(d=>d.isDirectory());
@@ -25,13 +26,14 @@ const runtime=require(path.join(archive,'src/core/runtime-path.cjs'));
 const fs=require('node:fs');for(const name of ['code-analysis.py','pty-host.py'])if(!fs.statSync(runtime.runtimeScript(name)).isFile())throw Error('Script externo inválido.');
 const ssh=require(path.join(archive,'node_modules','ssh2'));if(typeof ssh.Client!=='function')throw Error('SSH indisponível.');
 let pty;try{pty=runtime.nativePty();}catch(e){if(allowFallback&&process.platform!=='win32'){console.log('JUBART_PACKAGE_OK: fallback POSIX disponível');process.exit(0);}throw e;}
+if(process.platform==='darwin'){const helperDirs=['build/Release','build/Debug','prebuilds/darwin-'+arch],root=path.join(base,'node_modules','node-pty');console.log('macOS helpers: '+helperDirs.map(d=>{const p=path.join(root,d,'spawn-helper');try{const s=fs.statSync(p);return d+' mode='+((s.mode&511).toString(8));}catch{return d+' ausente';}}).join('; '));}
 const marker='jubart-package-pty',win=process.platform==='win32',term=pty.spawn(win?'cmd.exe':'/bin/sh',win?['/d','/c','echo '+marker]:['-c','printf '+marker],{name:'xterm-256color',cols:80,rows:24,cwd:process.cwd(),env:process.env});
 let output='';const timeout=setTimeout(()=>{try{term.kill();}catch{}console.error('PTY sem resposta');process.exit(1);},10000);
 term.onData(data=>output+=data);
 term.onExit(({exitCode})=>setTimeout(()=>{clearTimeout(timeout);if(exitCode!==0||!output.includes(marker)){console.error('PTY não validado');process.exit(1);}console.log('JUBART_PACKAGE_OK: PTY nativo e SSH disponíveis');process.exit(0);},150));
 `;
 const env={...process.env,ELECTRON_RUN_AS_NODE:'1'};const r=spawnSync(bundle.executable,['-e',program,unpacked,arch,String(allowFallback)],{env,encoding:'utf8',timeout:20000,windowsHide:true});
-if(r.error||r.status!==0||!r.stdout.includes('JUBART_PACKAGE_OK'))throw Error('Pacote não validado pelo runtime Electron: '+(r.error?.message||r.stderr||'retorno '+r.status).slice(0,1800));
+if(r.error||r.status!==0||!r.stdout.includes('JUBART_PACKAGE_OK'))throw Error('Pacote não validado pelo runtime Electron: '+(r.error?.message||('retorno '+r.status+' sinal '+(r.signal||'—')+'\n'+(r.stdout||'')+'\n'+(r.stderr||''))).slice(0,2600));
 const os=platform==='darwin'?'macos':platform==='win32'?'windows':'linux',exts=platform==='linux'?['.AppImage','.deb']:platform==='win32'?['.exe']:['.dmg'];
 for(const ext of exts){const matches=fs.readdirSync(output).filter(n=>n.startsWith('Jubart-Code-'+version+'-'+os+'-')&&n.endsWith(ext));if(matches.length!==1||fs.statSync(path.join(output,matches[0])).size<1024*1024)throw Error('Artefato ausente ou incompleto: '+ext);console.log(matches[0]);}
 console.log(r.stdout.trim());

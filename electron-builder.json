@@ -66,5 +66,6 @@
     "scripts/*.py",
     "node_modules/node-pty/**/*",
     "node_modules/ssh2/**/*"
-  ]
+  ],
+  "afterPack": "scripts/after-pack.cjs"
 }

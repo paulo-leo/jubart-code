@@ -13,6 +13,9 @@ function runtimeScript(name){
 function nativePty(){
  const root=path.resolve(__dirname,'../../node_modules/node-pty');
  const real=unpackedPath(root);
+ // node-pty on macOS maps app.asar to app.asar.unpacked itself. Loading
+ // it from the real directory would make it append .unpacked a second time.
+ if(process.platform==='darwin')return require('node-pty');
  return real!==root?require(real):require('node-pty');
 }
 module.exports={unpackedPath,runtimeScript,nativePty};

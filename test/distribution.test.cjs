@@ -15,3 +15,9 @@ test('release requires one artifact for each platform/architecture/format and em
  fs.rmSync(path.join(dir,prefix+names[0]));assert.notEqual(spawnSync(process.execPath,[script,dir]).status,0);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('macOS packaging restores executable mode on known PTY helper before signing',async()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'jubart-mac-pty-')),dir=path.join(root,'prebuilds','darwin-arm64');fs.mkdirSync(dir,{recursive:true});const file=path.join(dir,'spawn-helper');
+ try{fs.writeFileSync(file,'fixture',{mode:0o644});const found=await require('../scripts/after-pack.cjs').prepareMacPty(root);assert.deepEqual(found,['prebuilds/darwin-arm64/spawn-helper']);if(process.platform!=='win32')assert.equal(fs.statSync(file).mode&0o111,0o111);}
+ finally{fs.rmSync(root,{recursive:true,force:true});}
+});
