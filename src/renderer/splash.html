@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Jubart Code</title>
+<link rel="stylesheet" href="splash.css">
+</head>
+<body>
+<main class="splash" data-phase="boot">
+  <div class="ocean" aria-hidden="true">
+    <div class="caustics"></div><div class="light-ray ray-a"></div><div class="light-ray ray-b"></div>
+    <div class="current current-a"></div><div class="current current-b"></div>
+    <div class="bubbles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <svg class="wave wave-back" viewBox="0 0 640 100" preserveAspectRatio="none"><path d="M0 37 Q80 2 160 37 T320 37 T480 37 T640 37 V100 H0Z"/></svg>
+    <svg class="wave wave-mid" viewBox="0 0 640 100" preserveAspectRatio="none"><path d="M0 50 Q80 15 160 50 T320 50 T480 50 T640 50 V100 H0Z"/></svg>
+    <svg class="wave wave-front" viewBox="0 0 640 100" preserveAspectRatio="none"><path d="M0 63 Q80 32 160 63 T320 63 T480 63 T640 63 V100 H0Z"/></svg>
+  </div>
+  <header class="splash-top"><span class="splash-edition"><i></i>JUBART STUDIO</span><span id="version"></span></header>
+  <section class="identity">
+    <div class="sonar" aria-hidden="true">
+      <div class="halo"></div><span class="pulse pulse-one"></span><span class="pulse pulse-two"></span><span class="orbit orbit-outer"></span><span class="orbit orbit-inner"></span>
+      <div class="whale-float"><img class="whale" src="assets/whale.svg" alt=""></div>
+      <i class="spark spark-a"></i><i class="spark spark-b"></i><i class="spark spark-c"></i>
+    </div>
+    <h1>Jubart<span> Code</span></h1>
+    <p class="tagline" id="tagline">Da ideia ao código. Da superfície ao profundo.</p>
+  </section>
+  <footer class="splash-footer">
+    <div class="progress-info"><span id="stage-label" role="status" aria-live="polite">Preparando a imersão…</span><span id="percent">12%</span></div>
+    <div id="progress" class="progress" role="progressbar" aria-label="Inicialização" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12"><div class="progress-fill"></div></div>
+    <div class="splash-caption"><span>ENGINEERING STUDIO</span><span id="caption">Seu universo de desenvolvimento.</span></div>
+  </footer>
+</main>
+<script src="splash.js"></script>
+</body>
+</html>

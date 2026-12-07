@@ -1,0 +1,41 @@
+.project-avatar{--avatar-size:38px;--project-avatar-color:var(--accent);width:var(--avatar-size);height:var(--avatar-size);flex:0 0 var(--avatar-size);display:inline-grid;place-items:center;border-radius:50%;color:var(--project-avatar-color);background:var(--accent-bg);border:1px solid color-mix(in srgb,var(--project-avatar-color) 16%,transparent);position:relative;overflow:hidden;user-select:none}
+.project-avatar.custom-project-avatar{background:color-mix(in srgb,var(--project-avatar-color) 16%,var(--project-avatar-backing));border-color:color-mix(in srgb,var(--project-avatar-color) 27%,var(--project-avatar-backing))}
+.project-avatar svg{width:62%;height:62%;display:block;flex:none}
+.project-avatar-initials{font-size:calc(var(--avatar-size)*.38);font-weight:750;line-height:1;letter-spacing:.15px}
+.project-catalog-item{display:flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding-right:9px;min-width:0}
+.project-catalog-item:hover{border-color:var(--accent);background:var(--surface2)}
+.project-catalog-item>.project-catalog-open{flex:1;min-width:0;width:auto;border:0;background:transparent}
+.project-catalog-item>.project-catalog-edit{color:var(--muted);flex:none}
+.project-catalog-item>.project-catalog-edit:hover{color:var(--accent)}
+.project-row>.project-avatar{--avatar-size:24px}.sidebar .project-row .project-avatar svg{width:65%;height:65%}.project-row .project-avatar-initials{font-size:10px}
+.chat-inspector-project>.project-avatar{--avatar-size:31px}
+.breadcrumb>.project-avatar{--avatar-size:23px}
+.product-project-line>.project-avatar{--avatar-size:28px}
+.project-avatar-edit-hero{cursor:pointer;padding:0;border:0;background:transparent;position:relative;display:grid;place-items:center}
+.project-avatar-edit-hero>.project-avatar{--avatar-size:60px;z-index:1}
+.fixed-page-chrome .project-hero-compact .project-avatar-edit-hero>.project-avatar{--avatar-size:43px}
+.project-avatar-edit-hero .avatar-edit-indicator{position:absolute;z-index:3;right:0;bottom:0;width:16px;height:16px;display:grid;place-items:center;border-radius:5px;color:var(--accent);background:var(--surface);border:1px solid var(--line-hover)}
+.avatar-edit-indicator svg{width:10px;height:10px}
+.project-avatar-form{display:flex;flex-direction:column;gap:12px}
+.project-avatar-form h3{font-size:12px;font-weight:650;color:var(--muted);margin:1px 0}
+.project-avatar-preview{display:flex;align-items:center;gap:13px;padding:14px;border:1px solid var(--line);background:var(--bg);border-radius:9px}
+.project-avatar-preview .project-avatar-large{--avatar-size:64px}
+.project-avatar-preview>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.project-avatar-preview strong{font-size:15px;overflow-wrap:anywhere}
+.project-avatar-symbol-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:7px}
+.project-avatar-option{min-height:74px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:7px;color:var(--text);white-space:normal}
+.project-avatar-option .project-avatar{--avatar-size:36px}
+.project-avatar-option small{font-size:11px;text-align:center}
+.project-avatar-option.selected{border-color:var(--accent);background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent)}
+.project-avatar-swatches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.project-avatar-swatch{width:27px;height:27px;border-radius:50%;padding:0;background:var(--swatch);border:1px solid var(--line-hover);position:relative}
+.project-avatar-swatch.selected{outline:2px solid var(--accent);outline-offset:3px}
+.project-avatar-swatch.theme-avatar-swatch{background:linear-gradient(135deg,var(--accent) 50%,var(--surface2) 50%)}
+.project-avatar-custom-color{max-width:230px;display:flex;flex-direction:column;gap:4px}
+.project-avatar-custom-color input{font-family:var(--mono)}
+.project-avatar-feedback{color:var(--bad);font-size:11px}
+
+.project-catalog-code{flex:none;color:var(--accent);white-space:nowrap}
+.project-catalog-code:hover{background:var(--accent-bg)}
+.project-open-code{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 38%,var(--line))}
+@media(max-width:900px){.project-catalog-code>.button-label{display:none}.project-catalog-code{width:29px;padding:5px}}

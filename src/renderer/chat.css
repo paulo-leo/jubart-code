@@ -1,0 +1,225 @@
+/* Jubart chat: readable Markdown and the marine appearance of Connect. */
+.chat-column{max-width:980px;padding-top:26px}.composer-area{max-width:980px}.message-assistant{min-width:0}
+.markdown{font-size:13.5px;line-height:1.7;color:var(--chat-fg,var(--text));overflow-wrap:anywhere;min-width:0}
+.markdown p{margin:0 0 11px;white-space:normal}.markdown p:last-child{margin-bottom:0}
+.markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6{color:inherit;line-height:1.34;letter-spacing:-.16px;font-weight:650;margin:20px 0 9px}.markdown h1{font-size:23px}.markdown h2{font-size:19px}.markdown h3{font-size:16px}.markdown h4,.markdown h5,.markdown h6{font-size:14px}.markdown>:first-child{margin-top:0}
+.markdown ul,.markdown ol{padding-left:23px;margin:8px 0 12px}.markdown li{margin:4px 0;padding-left:2px}.markdown li>ul,.markdown li>ol{margin:4px 0}.markdown li p{margin-bottom:5px}
+.markdown blockquote{margin:12px 0;padding:8px 13px;border-left:3px solid var(--chat-link,var(--accent));border-radius:0 5px 5px 0;background:color-mix(in srgb,var(--chat-link,var(--accent)) 8%,transparent)}.markdown blockquote p:last-child{margin:0}
+.markdown hr{border:0;border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);margin:20px 0}
+.markdown strong{font-weight:670}.markdown em{font-style:italic}.markdown s{opacity:.8}
+.markdown .md-inline-code{font-size:.9em;padding:2px 5px;border-radius:4px;background:color-mix(in srgb,var(--chat-fg,var(--text)) 9%,transparent);color:var(--chat-link,var(--accent));overflow-wrap:anywhere}
+.markdown .md-link{color:var(--chat-link,var(--accent));text-decoration:underline;text-underline-offset:3px;cursor:pointer}.markdown .md-link:hover{opacity:.8}.markdown .md-image-ref{font-size:12px;opacity:.85}
+.md-task-checkbox{margin:0 7px 0 0;vertical-align:-1px;accent-color:var(--accent)}
+.markdown-table-wrap{max-width:100%;overflow-x:auto;border:1px solid color-mix(in srgb,var(--chat-fg,var(--text)) 15%,transparent);border-radius:9px;margin:13px 0 17px;scrollbar-width:thin;overscroll-behavior-x:contain;outline-offset:2px}
+.markdown table{border-collapse:collapse;text-align:left;width:100%;font-size:12.5px;line-height:1.55;table-layout:auto}
+.markdown thead{background:color-mix(in srgb,var(--chat-fg,var(--text)) 8%,var(--chat-bg,var(--bg)))}.markdown th{font-weight:680;color:inherit;white-space:normal}
+.markdown th,.markdown td{padding:10px 12px;min-width:85px;max-width:640px;border-bottom:1px solid color-mix(in srgb,var(--chat-fg,var(--text)) 11%,transparent);vertical-align:top;overflow-wrap:anywhere}
+.markdown td:first-child,.markdown th:first-child{min-width:110px}.markdown tr:last-child td{border-bottom:0}.markdown tbody tr:nth-child(even){background:color-mix(in srgb,var(--chat-fg,var(--text)) 2.5%,transparent)}.markdown tbody tr:hover{background:color-mix(in srgb,var(--chat-link,var(--accent)) 5%,transparent)}
+.markdown .md-align-left{text-align:left}.markdown .md-align-center{text-align:center}.markdown .md-align-right{text-align:right}
+.markdown .code-block{border:1px solid var(--line-hover);border-radius:9px;margin:13px 0 16px;background:var(--side);color:var(--text);overflow:hidden}
+.markdown .md-code-header{padding:7px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border-bottom:1px solid var(--line)}.md-code-label{font:600 11px var(--mono);color:var(--muted)}.md-copy-code{color:var(--muted);font-size:11px;padding:3px 8px;border-radius:5px;border:1px solid var(--line)}.md-copy-code:hover{background:var(--surface2);color:var(--text)}
+.markdown .code-block pre{margin:0;padding:13px 14px;max-height:560px;overflow:auto;white-space:pre;line-height:1.6;font:12.5px/1.6 var(--mono);border:0;background:var(--side);color:var(--text)}
+.markdown .code-block code{font:inherit;font-family:var(--mono);display:block;tab-size:4}
+.hljs-comment,.hljs-quote{color:var(--syntax-comment);font-style:italic}.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-meta,.hljs-doctag{color:var(--syntax-keyword)}.hljs-string,.hljs-regexp,.hljs-template-tag,.hljs-template-variable,.hljs-addition{color:var(--syntax-string)}.hljs-number,.hljs-symbol,.hljs-bullet,.hljs-attribute{color:var(--syntax-number)}.hljs-title,.hljs-function,.hljs-section,.hljs-title.function_{color:var(--syntax-function)}.hljs-type,.hljs-built_in,.hljs-title.class_,.hljs-name,.hljs-tag{color:var(--syntax-type)}.hljs-variable,.hljs-property,.hljs-attr,.hljs-params{color:var(--syntax-variable)}.hljs-operator,.hljs-punctuation{color:var(--syntax-operator)}.hljs-deletion{color:var(--bad)}.hljs-emphasis{font-style:italic}.hljs-strong{font-weight:700}
+.md-streaming:after{content:'';display:inline-block;vertical-align:middle;width:5px;height:12px;border-radius:2px;background:var(--chat-link,var(--accent));animation:chat-cursor 1.2s ease-in-out infinite}
+@keyframes chat-cursor{0%,100%{opacity:.25}50%{opacity:1}}
+/* The phase offset keeps animation motion continuous during streamed re-renders. */
+.chat-pane,.appearance-preview{background:var(--chat-bg,var(--bg));isolation:isolate;--motion-factor:1;--atmosphere-strength:.76}
+.chat-pane[data-intensity=subtle],.appearance-preview[data-intensity=subtle]{--atmosphere-strength:.37}
+.chat-pane[data-intensity=vivid],.appearance-preview[data-intensity=vivid]{--atmosphere-strength:1}
+.chat-pane[data-speed=slow],.appearance-preview[data-speed=slow]{--motion-factor:1.6}
+.chat-pane[data-speed=fast],.appearance-preview[data-speed=fast]{--motion-factor:.65}
+.chat-ambient{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;opacity:var(--atmosphere-strength);--water-tint:#3abfd7;--water-light:#9bdeeb;--water-deep:#437fd5;--water-purple:#9e83dc}
+.chat-scroll,.composer-area,.chat-terminal-drawer{position:relative;z-index:1}.chat-scroll{overscroll-behavior:contain;overflow-anchor:none;color:var(--chat-fg,var(--text))}.composer-area{background:transparent}
+.chat-pane .message-header strong{color:var(--chat-fg,var(--text))}.chat-pane .message-header small,.chat-pane .message-tools{color:color-mix(in srgb,var(--chat-fg,var(--text)) 64%,transparent)}
+.chat-pane .message-tools button{color:color-mix(in srgb,var(--chat-fg,var(--text)) 68%,transparent)}.chat-pane .message-tools button:hover{color:var(--text)}
+.chat-pane .user-bubble{color:var(--text)}.chat-pane .welcome-head h1{color:var(--chat-fg,var(--text))}.chat-pane .welcome-head p{color:color-mix(in srgb,var(--chat-fg,var(--text)) 72%,transparent)}
+.chat-pane[data-custom-color=light] .chat-ambient,.appearance-preview[data-custom-color=light] .chat-ambient,:root[data-color-scheme=light] .chat-ambient{--water-tint:#167ca2;--water-light:#4ca1bc;--water-deep:#3262ab;opacity:calc(var(--atmosphere-strength)*.55)}
+:is(.chat-pane,.appearance-preview)[data-animation=none] .chat-ambient{display:none}
+:is(.chat-pane,.appearance-preview)[data-animation=ocean] .chat-ambient{background-image:radial-gradient(ellipse at 15% 80%,#10b8b240,transparent 58%),radial-gradient(ellipse at 86% 18%,#346ddd48,transparent 60%),radial-gradient(ellipse at 72% 85%,#8758d338,transparent 52%);background-size:145% 145%;animation:chat-ocean calc(18s * var(--motion-factor)) ease-in-out infinite alternate;animation-delay:var(--atmosphere-phase,0ms)}
+:is(.chat-pane,.appearance-preview)[data-animation=aurora] .chat-ambient{background-image:radial-gradient(ellipse at 10% 10%,#26dbb436,transparent 55%),radial-gradient(ellipse at 88% 14%,#7860dc45,transparent 60%),radial-gradient(ellipse at 50% 95%,#38a8c827,transparent 60%);background-size:170% 160%;animation:chat-aurora calc(24s * var(--motion-factor)) ease-in-out infinite alternate;animation-delay:var(--atmosphere-phase,0ms)}
+:is(.chat-pane,.appearance-preview)[data-animation=glow] .chat-ambient{background-image:linear-gradient(120deg,#26bec934,#2467d143,#9b62d539,#3dcac32d);background-size:240% 100%;animation:chat-glow calc(15s * var(--motion-factor)) ease-in-out infinite alternate;animation-delay:var(--atmosphere-phase,0ms)}
+@keyframes chat-ocean{from{background-position:0% 12%}to{background-position:100% 95%}}@keyframes chat-aurora{from{background-position:100% 0%}to{background-position:0% 88%}}@keyframes chat-glow{from{background-position:0% 50%}to{background-position:100% 50%}}
+:is(.chat-pane,.appearance-preview)[data-animation=bubbles] .chat-ambient{background:radial-gradient(ellipse at 50% 110%,#117f9629,transparent 76%),radial-gradient(ellipse at 90% 5%,#3d6cd426,transparent 65%)}
+.chat-ambient .particle{display:block;position:absolute;left:var(--particle-x);top:100%;height:100%;width:var(--particle-size);animation:water-rise calc(var(--particle-period)*var(--motion-factor)) linear infinite;animation-delay:calc(var(--atmosphere-phase,0ms) + var(--particle-delay))}
+.chat-ambient .particle::before{content:'';position:absolute;top:0;width:var(--particle-size);height:var(--particle-size);border-radius:50%;border:1px solid color-mix(in srgb,var(--water-light) 56%,transparent);background:radial-gradient(circle at 30% 25%,#ffffff28,transparent 29%),radial-gradient(circle at 66% 77%,#49bdd648,transparent 62%);box-shadow:inset 0 0 7px #56d4e333,0 0 7px #4fb3d120}
+@keyframes water-rise{0%{transform:translate3d(0,0,0);opacity:0}9%,83%{opacity:.85}45%{transform:translate3d(var(--particle-drift),-55%,0)}100%{transform:translate3d(0,-120%,0);opacity:0}}
+:is(.chat-pane,.appearance-preview)[data-animation=plankton] .chat-ambient{background:radial-gradient(ellipse at 20% 80%,#14888824,transparent 65%),radial-gradient(ellipse at 85% 30%,#5351b42b,transparent 58%)}
+:is(.chat-pane,.appearance-preview)[data-animation=plankton] .particle{animation-duration:calc(var(--particle-period)*var(--motion-factor)*1.5)}
+:is(.chat-pane,.appearance-preview)[data-animation=plankton] .particle::before{width:calc(var(--particle-size)*.16);height:calc(var(--particle-size)*.16);border:0;background:var(--water-light);box-shadow:0 0 8px 2px color-mix(in srgb,var(--water-tint) 55%,transparent);animation:plankton-glimmer 4s ease-in-out infinite alternate;animation-delay:calc(var(--atmosphere-phase,0ms) + var(--particle-delay))}
+@keyframes plankton-glimmer{from{opacity:.2;transform:scale(.75)}to{opacity:.9;transform:scale(1.3)}}
+:is(.chat-pane,.appearance-preview)[data-animation=waves] .chat-ambient::before,:is(.chat-pane,.appearance-preview)[data-animation=waves] .chat-ambient::after{content:'';position:absolute;width:160%;height:108%;left:-30%;bottom:-75%;border-radius:43% 48% 42% 49%;background:linear-gradient(165deg,#258ea948,#376dc032 35%,transparent 73%);border:1px solid #66c4e236;animation:current-drift calc(17s * var(--motion-factor)) ease-in-out infinite alternate;animation-delay:var(--atmosphere-phase,0ms)}
+:is(.chat-pane,.appearance-preview)[data-animation=waves] .chat-ambient::after{bottom:-62%;background:linear-gradient(160deg,#47b9b92a,#7766c238 43%,transparent 80%);animation-duration:calc(23s * var(--motion-factor));animation-direction:alternate-reverse}
+@keyframes current-drift{from{transform:translate3d(-9%,-8%,0) rotate(-10deg)}to{transform:translate3d(10%,3%,0) rotate(8deg)}}
+:is(.chat-pane,.appearance-preview)[data-animation=caustics] .chat-ambient{background:radial-gradient(ellipse at 45% 0%,#5ad7ed2b,transparent 70%)}
+:is(.chat-pane,.appearance-preview)[data-animation=caustics] .chat-ambient::before,:is(.chat-pane,.appearance-preview)[data-animation=caustics] .chat-ambient::after{content:'';position:absolute;inset:-45%;background-image:repeating-radial-gradient(ellipse at 42% 50%,transparent 0 23px,#66d8ef16 25px,#a9ecff35 27px,transparent 31px 48px);background-size:190px 130px;opacity:.66;transform-origin:center;animation:caustic-flow calc(24s * var(--motion-factor)) ease-in-out infinite alternate;animation-delay:var(--atmosphere-phase,0ms)}
+:is(.chat-pane,.appearance-preview)[data-animation=caustics] .chat-ambient::after{background-size:235px 168px;opacity:.4;animation-duration:calc(19s * var(--motion-factor));animation-direction:alternate-reverse}
+@keyframes caustic-flow{from{transform:translate3d(-3%,-4%,0) rotate(-13deg) scale(1.06)}to{transform:translate3d(5%,4%,0) rotate(17deg) scale(.93)}}
+:is(.chat-pane,.appearance-preview)[data-animation=sonar] .chat-ambient{background:radial-gradient(ellipse at 75% 73%,#257c9b25,transparent 65%)}
+.chat-sonar-pulse{position:absolute;left:75%;top:73%;width:clamp(120px,65%,550px);aspect-ratio:1;border-radius:50%;border:1px solid #5bd6df70;box-shadow:0 0 24px #38c9df1d,inset 0 0 14px #39d5d51d;animation:sonar-expand calc(15s * var(--motion-factor)) ease-out infinite;animation-delay:calc(var(--atmosphere-phase,0ms) + var(--sonar-delay))}
+@keyframes sonar-expand{0%{transform:translate(-50%,-50%) scale(.04);opacity:.65}100%{transform:translate(-50%,-50%) scale(2.25);opacity:0}}
+/* The same animated halo used by Jubart Connect, only while processing. */
+.composer.busy{--chat-halo:linear-gradient(112deg,#145aab 0%,#4de7e9 15%,#246abf 32%,#895deb 47%,#c35aa9 62%,#3c80df 79%,#41d9c3 91%,#145aab 100%);position:relative;isolation:isolate;border-color:transparent!important;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--chat-halo) border-box;background-size:100% 100%,240% 100%;animation:chat-input-halo 6s linear infinite;animation-delay:var(--chat-input-phase,0ms);box-shadow:0 0 16px #35d9df30}
+.composer.busy[data-processing=ocean]{--chat-halo:linear-gradient(112deg,#145aab,#45e5e1,#2174db,#1fa4b8,#62c7e9,#145aab)}
+.composer.busy::before{content:'';position:absolute;z-index:-1;inset:-3px;border-radius:inherit;pointer-events:none;background:var(--chat-halo);background-size:240% 100%;opacity:.55;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;padding:3px;filter:blur(3px);animation:chat-input-aura 6s linear infinite;animation-delay:var(--chat-input-phase,0ms)}
+.composer.busy[data-processing=none]{animation:none;background:var(--surface);border-color:var(--accent)!important;box-shadow:none}.composer.busy[data-processing=none]::before{display:none}
+@keyframes chat-input-halo{0%,100%{background-position:0 0,0% 50%}50%{background-position:0 0,100% 50%}}@keyframes chat-input-aura{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.ai-activity{display:flex;align-items:center;gap:9px;min-height:36px;max-width:100%;margin:9px 0 6px;font-size:12px}.ai-orbit{position:relative;display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:color-mix(in srgb,var(--chat-link,var(--accent)) 9%,transparent)}.ai-orbit img{width:25px;height:25px;filter:drop-shadow(0 1px 5px #31bce65c)}.ai-signal-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 40%,#226bdb 59%,#4be1e2 82%,transparent 100%);mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));animation:signal-spin 1.4s linear infinite;animation-delay:var(--signal-phase,0ms)}
+@keyframes signal-spin{to{transform:rotate(360deg)}}.ai-activity-copy{min-width:0}.ai-activity-title{display:flex;align-items:center;gap:6px}.ai-activity-title strong{font-size:12px;font-weight:650;background:linear-gradient(105deg,color-mix(in srgb,var(--chat-fg,var(--text)) 65%,transparent) 12%,var(--chat-link,var(--accent)) 42%,var(--chat-fg,var(--text)) 50%,color-mix(in srgb,var(--chat-fg,var(--text)) 65%,transparent) 76%);background-size:240% 100%;background-clip:text;color:transparent;animation:signal-title 2.8s ease-in-out infinite;animation-delay:var(--signal-phase,0ms)}@keyframes signal-title{0%,100%{background-position:100% 50%}50%{background-position:0% 50%}}
+.ai-stage{font-size:10.5px;color:color-mix(in srgb,var(--chat-fg,var(--text)) 65%,transparent);overflow-wrap:anywhere}.ai-signal-dot{width:5px;height:5px;border-radius:50%;background:var(--chat-link,var(--accent));box-shadow:0 0 7px var(--chat-link,var(--accent));animation:chat-cursor 1.3s infinite;animation-delay:var(--signal-phase,0ms)}
+/* Appearance panel with a live scene, swatches and RGB sliders (no clipped native color dialog). */
+.appearance-settings{min-width:0}.appearance-preview{position:relative;overflow:hidden;border:1px solid var(--line-hover);border-radius:10px;min-height:126px;margin-bottom:14px;color:var(--chat-fg,var(--text))}
+.appearance-preview-body{position:relative;z-index:1;padding:13px 15px;display:flex;flex-direction:column;gap:8px}.appearance-preview-title{display:flex;gap:7px;align-items:center;font-size:12px}.appearance-preview-title img{width:25px;height:25px}.appearance-preview-body p{font-size:11px;color:color-mix(in srgb,var(--chat-fg,var(--text)) 70%,transparent)}.appearance-preview-input{font-size:11px;color:var(--text);display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border-radius:8px}
+.appearance-custom{display:flex;flex-direction:column;gap:9px;margin:8px 0 12px;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--side)}.appearance-custom[hidden]{display:none}.appearance-color-row{display:flex;align-items:center;gap:10px}.appearance-color-sample{width:38px;height:38px;border:1px solid var(--line-hover);border-radius:7px;flex:none}.appearance-color-row .field{margin:0;flex:1;min-width:0}.appearance-color-row input{font-family:var(--mono);text-transform:uppercase}
+.appearance-palette{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}.appearance-swatch{border-radius:6px;height:29px;border:1px solid var(--line-hover)}.appearance-swatch[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}.appearance-range{display:grid;grid-template-columns:58px minmax(0,1fr) 29px;align-items:center;gap:8px;color:var(--muted);font-size:11px}.appearance-range output{text-align:right;font-family:var(--mono)}.appearance-range input{appearance:none;width:100%;height:6px;padding:0;border:0;border-radius:5px;background:linear-gradient(90deg,var(--range-start),var(--range-end))}.appearance-range input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:var(--text);border:2px solid var(--side);border-radius:50%;cursor:pointer}.appearance-error{color:var(--bad);font-size:11px}.appearance-error[hidden]{display:none}.appearance-effect-note{font-size:11px;color:var(--muted);margin-top:-4px}.appearance-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:800px){.markdown th,.markdown td{padding:8px 9px;font-size:12px}.chat-column{padding:20px 16px}.appearance-two{gap:7px}}
+@media(prefers-reduced-motion:reduce){.chat-ambient{display:none!important}.composer.busy,.composer.busy::before,.ai-signal-ring,.ai-signal-dot,.ai-activity-title strong,.md-streaming:after{animation:none!important}.ai-activity-title strong{color:var(--chat-fg,var(--text))}}
+@media(forced-colors:active){.chat-ambient{display:none!important}.chat-pane,.appearance-preview{background:Canvas!important;color:CanvasText!important}.composer.busy{background:Canvas!important;border-color:Highlight!important;box-shadow:none}.composer.busy::before{display:none}.ai-activity-title strong{color:CanvasText!important}}
+
+/* Three mutually exclusive choices, without a dropdown or OS popup. */
+.agent-mode-options{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.agent-mode-options legend{font-size:11px;color:var(--muted);padding:0 0 10px}
+.agent-mode-option{display:flex;align-items:center;gap:9px;padding:11px 10px;border:1px solid var(--line-hover);border-radius:8px;background:var(--bg);cursor:pointer;min-width:0;transition:background .15s,border-color .15s}
+.agent-mode-option:hover{background:var(--surface2)}
+.agent-mode-option:has(input:checked){background:var(--accent-bg);border-color:var(--accent)}
+.agent-mode-option:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.agent-mode-option>input[type=radio]{width:15px;height:15px;min-width:15px;flex:0 0 15px;margin:0;accent-color:var(--accent);cursor:pointer}
+.agent-mode-icon{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border-radius:6px;background:var(--surface2);color:var(--muted)}
+.agent-mode-option:has(input:checked) .agent-mode-icon{color:var(--accent)}
+.agent-mode-icon svg{width:16px;height:16px}
+.agent-mode-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.agent-mode-copy strong{font-size:12px;font-weight:650}
+.agent-mode-copy small{font-size:11px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+
+/* Compact, real execution trace, with the whale's original activity signal. */
+.chat-execution{margin:8px 0 12px;max-width:100%;min-width:0;font-size:11px;color:var(--muted)}
+.chat-execution-summary{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:7px;padding:4px 8px;min-height:28px;width:fit-content;max-width:100%;list-style:none;cursor:pointer;user-select:none;background:color-mix(in srgb,var(--surface) 62%,transparent)}
+.chat-execution-summary::-webkit-details-marker{display:none}
+.chat-execution-summary:hover,.chat-execution-summary:focus-visible{border-color:var(--accent);color:var(--text)}
+.chat-execution-summary>.ui-icon{width:12px;height:12px;flex:none;transition:transform .16s}
+.chat-execution[open] .chat-execution-summary>.ui-icon:last-child{transform:rotate(90deg)}
+.chat-execution-summary .ai-orbit{width:22px;height:22px;flex:0 0 22px}
+.chat-execution-summary .ai-orbit img{width:17px;height:17px}
+.chat-execution-summary .ai-signal-ring{inset:0}
+.chat-execution-icon{display:grid;place-items:center;width:18px;height:18px;flex:none;color:var(--accent)}
+.chat-execution-icon .ui-icon{width:13px;height:13px}
+.chat-execution-label{color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.chat-execution-provider{font-size:10px;opacity:.78;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}
+.chat-execution-time{white-space:nowrap;font-variant-numeric:tabular-nums;flex:none;color:var(--muted)}
+.chat-execution-body{border-left:1px solid var(--line);margin:7px 0 0 11px;padding:4px 10px 4px 13px;max-width:580px;display:grid;gap:8px}
+.chat-execution-metric{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:11px;font-variant-numeric:tabular-nums}
+.chat-execution-metric strong{color:var(--text);white-space:nowrap}
+.chat-execution-timeline{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+.chat-execution-event{display:flex;gap:7px;align-items:center;font-size:11px;line-height:1.4}
+.chat-execution-event-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.65;flex:none}
+.chat-execution-event time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.chat-execution-body p{margin:0;font-size:10.5px;line-height:1.45}
+@media(max-width:550px){.chat-execution-provider{display:none}}
+
+.project-work-receipt .project-work-file{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line);min-width:0}
+.project-work-file .mono{overflow-wrap:anywhere;min-width:100px}
+.project-work-receipt .chat-task-terminal>small{display:block;padding:0 0 7px 20px}
+
+/* A single compact activity disclosure keeps the conversation focused on its answer. */
+.chat-execution-summary{border-color:transparent;background:transparent;padding:3px 4px;min-height:24px;gap:7px}
+.chat-execution-summary:hover,.chat-execution-summary:focus-visible{background:color-mix(in srgb,var(--surface) 55%,transparent);border-color:var(--line)}
+.chat-execution-label{font-weight:500;color:var(--muted)}
+.chat-execution.active .chat-execution-label{color:var(--text)}
+.chat-execution-review,.chat-execution-count{font-size:10px;font-variant-numeric:tabular-nums;padding:2px 6px;border-radius:9px;white-space:nowrap;background:color-mix(in srgb,var(--surface) 75%,transparent)}
+.chat-execution-review{color:var(--warning,#d9b36c);border:1px solid color-mix(in srgb,var(--warning,#d9b36c) 30%,transparent)}
+.chat-execution-body.has-actions{max-width:none}
+.chat-execution-body .agent-action-list{margin:0 0 7px;gap:6px}
+.chat-execution-body .chat-task-terminal{margin:0}
+.agent-receipt-content{display:grid;gap:7px;min-width:0;padding:5px 0 4px 20px}
+.agent-receipt-content pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+
+/* Subtle working signal beside the friendly current activity, not a banner. */
+.chat-thinking-dots{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;color:var(--accent);padding-inline:1px}
+.chat-thinking-dots i{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.3;animation:jubart-thinking-dot 1.2s ease-in-out infinite}
+.chat-thinking-dots i:nth-child(2){animation-delay:.16s}.chat-thinking-dots i:nth-child(3){animation-delay:.32s}
+@keyframes jubart-thinking-dot{0%,65%,100%{opacity:.28;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.chat-thinking-dots i{animation:none;opacity:.65}}
+
+/* Compact delivery and changed-file disclosures in chat only. */
+.chat-result-block{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;min-width:0;margin:3px 0;max-width:100%}
+.chat-result-summary{display:flex;align-items:center;gap:7px;list-style:none;width:fit-content;max-width:100%;min-height:27px;border:1px solid transparent;border-radius:6px;padding:3px 6px;color:var(--muted);cursor:pointer;user-select:none;font-size:11px;flex-wrap:wrap}
+.chat-result-summary::-webkit-details-marker{display:none}
+.chat-result-summary:hover,.chat-result-summary:focus-visible{background:color-mix(in srgb,var(--surface) 65%,transparent);border-color:var(--line);color:var(--text)}
+.chat-result-summary>.ui-icon{width:13px;height:13px;flex:none}
+.chat-result-summary>.ui-icon:last-child{transition:transform .16s}
+.chat-result-summary.selected{color:var(--accent);background:var(--accent-bg);border-color:var(--line)}
+.chat-result-title{font-weight:550;overflow-wrap:anywhere}
+.chat-result-summary .badge{font-size:10px;padding:2px 7px;line-height:1.3;white-space:nowrap}
+.chat-result-quick{display:flex;align-items:center;min-height:27px}
+.chat-result-quick .chat-result-action{min-height:24px;box-shadow:none}
+.chat-file-result-list{display:grid;gap:5px;min-width:0}
+.chat-file-result-list .proposal{margin:0;padding:6px 8px;gap:7px;min-width:0;flex-wrap:wrap;background:color-mix(in srgb,var(--surface) 40%,transparent);border-radius:6px}
+.chat-file-result-list .proposal code{min-width:100px;overflow-wrap:anywhere}
+.chat-file-verification{width:13px;height:13px;flex:none;color:var(--muted)}
+.chat-file-verification.good{color:var(--success,#62c9a4)}.chat-file-verification.error{color:var(--danger,#ff8b91)}
+.chat-result-location{display:grid;gap:7px;min-width:0;padding:6px 0}.chat-result-location-head{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
+.chat-result-location .web-delivery-url,.chat-delivery-details .web-delivery-url{font-size:11px;padding:6px 8px}
+.chat-result-location .button-row{gap:7px;flex-wrap:wrap}
+.chat-delivery-details.web-delivery-card{margin:0;padding:0;border:none;box-shadow:none;border-radius:0;background:transparent;gap:6px}
+.chat-delivery-details .web-delivery-step{padding:5px 8px;font-size:11.5px;background:color-mix(in srgb,var(--surface) 45%,transparent)}
+.chat-delivery-details .web-delivery-output{margin-left:20px}
+@media(max-width:450px){.chat-result-quick{padding-left:7px}}
+
+/* Result offcanvas overlays the project workspace, never the message column's
+   document flow. It remains independently scrollable and dismissible. */
+.workspace.with-result-drawer{position:relative}
+.chat-result-drawer{position:absolute;inset:0 0 0 auto;width:min(430px,100%);z-index:15;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--side);border-left:1px solid var(--line-hover);box-shadow:-12px 0 30px #0004;overflow:hidden}
+.chat-result-drawer.entering{animation:jubart-result-slide .2s ease-out}
+@keyframes jubart-result-slide{from{transform:translateX(100%);opacity:.7}to{transform:translateX(0);opacity:1}}
+.chat-result-drawer-heading{display:flex;align-items:center;gap:10px;padding:13px 12px;flex:none;border-bottom:1px solid var(--line);min-width:0}
+.chat-result-drawer-heading .spacer{min-width:0}.chat-result-drawer-heading strong,.chat-result-drawer-heading small{display:block}
+.chat-result-drawer-heading strong{font-size:13px}.chat-result-drawer-heading small{margin-top:4px;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-result-drawer-mark{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:8px;background:var(--accent-bg);color:var(--accent)}
+.chat-result-drawer-tabs{display:flex;gap:5px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.chat-result-drawer-body{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.chat-result-panel-content{display:grid;gap:12px;min-width:0}
+.chat-result-panel-summary{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:4px 0 8px;color:var(--text);font-size:12px}
+.chat-result-panel-summary strong{margin-right:auto}
+.chat-result-drawer .chat-file-result-list .proposal{flex-wrap:wrap;padding:8px;gap:7px}
+.chat-result-drawer .chat-file-result-list .proposal code{flex:1 1 200px;white-space:normal;min-width:0}
+.chat-result-drawer .chat-result-location{border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.chat-result-drawer .chat-delivery-details .web-delivery-step{font-size:12px}
+.chat-result-drawer .chat-delivery-details>.button-row{margin-top:8px}
+@media(prefers-reduced-motion:reduce){.chat-result-drawer.entering{animation:none}}
+
+/* The authorization picker remains a three-way, keyboard accessible native radio group.
+   The compact ocean-themed treatment does not change what each mode authorizes. */
+.modal:has(.agent-mode-options){width:min(490px,calc(100vw - 32px));padding:18px}
+.modal:has(.agent-mode-options) .modal-head{margin-bottom:12px}
+.agent-mode-options{gap:3px}
+.agent-mode-options legend{padding:0 0 6px}
+.agent-mode-option{padding:9px 8px;gap:10px;border-color:transparent;background:transparent;border-radius:7px;align-items:center}
+.agent-mode-option:has(input:checked){border-color:var(--line-hover);box-shadow:inset 2px 0 var(--accent);background:var(--accent-bg)}
+.agent-mode-option>input[type=radio]{margin-left:auto;width:14px;height:14px;flex-basis:14px;min-width:14px}
+.agent-mode-icon{width:28px;height:28px;flex-basis:28px;background:var(--surface2)}
+.agent-mode-copy{flex:1;gap:3px}
+.agent-mode-copy small{font-size:11px;line-height:1.4}
+.composer-toolbar .agent-mode-trigger{gap:5px;border:1px solid var(--line);border-radius:7px;color:var(--muted)}
+.composer-toolbar .agent-mode-trigger.is-auto{background:var(--accent-bg);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 36%,var(--line))}
+.composer-toolbar .agent-mode-trigger>.ui-icon:last-child{width:10px;height:10px;flex:none}
+/* Mascot lives outside the input and message stream, at the left edge of the composer.
+   Idle mode is visibly enabled; only real queued/running work gets the stronger pulse. */
+.chat-auto-mascot{display:flex;align-items:center;gap:7px;min-width:0;width:fit-content;position:relative;margin:0 0 6px;padding:0 6px 0 1px;color:var(--chat-link,var(--accent));user-select:none}
+.chat-auto-whale{width:37px;height:35px;flex:0 0 37px;position:relative;display:grid;place-items:center;isolation:isolate}
+.chat-auto-whale img{width:30px;height:29px;object-fit:contain;filter:drop-shadow(0 2px 5px #0e83c844);animation:auto-whale-drift 4s ease-in-out infinite}
+.chat-auto-orbit{position:absolute;inset:1px;border:1px solid color-mix(in srgb,var(--chat-link,var(--accent)) 32%,transparent);border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--chat-link,var(--accent)) 13%,transparent),transparent 75%);pointer-events:none}
+.chat-auto-caption{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 0;font-size:10px;white-space:nowrap}
+.chat-auto-caption strong{font-weight:600}
+.auto-mode-dot{width:5px;height:5px;flex:none;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+.auto-water-bubble{position:absolute;border:1px solid currentColor;border-radius:50%;width:4px;height:4px;right:5px;top:8px;opacity:0;pointer-events:none;animation:auto-whale-bubble 3.6s ease-out infinite}
+.auto-water-bubble.two{width:3px;height:3px;right:1px;animation-delay:1.1s}
+.auto-water-bubble.three{width:5px;height:5px;right:8px;animation-delay:2.2s}
+.chat-auto-mascot:is([data-state=running],[data-state=queued],[data-state=pausing]) .chat-auto-orbit{animation:auto-whale-pulse 1.9s ease-out infinite}
+.chat-auto-mascot:is([data-state=running],[data-state=queued],[data-state=pausing]) .auto-water-bubble{animation-duration:2s}
+.chat-auto-mascot[data-state=paused]{color:var(--warn)}
+.chat-auto-mascot[data-state=paused] :is(.chat-auto-whale img,.auto-water-bubble){animation-play-state:paused}
+@keyframes auto-whale-drift{0%,100%{transform:translateY(1px) rotate(-3deg)}50%{transform:translateY(-2px) rotate(3deg)}}
+@keyframes auto-whale-bubble{0%{opacity:0;transform:translate(0,5px) scale(.6)}24%{opacity:.7}100%{opacity:0;transform:translate(5px,-13px) scale(1.2)}}
+@keyframes auto-whale-pulse{0%,100%{opacity:.55;transform:scale(.93)}50%{opacity:1;transform:scale(1.09);box-shadow:0 0 9px color-mix(in srgb,var(--accent) 24%,transparent)}}
+@media(prefers-reduced-motion:reduce){.chat-auto-mascot :is(.chat-auto-whale img,.auto-water-bubble,.chat-auto-orbit){animation:none!important}.auto-water-bubble{display:none}}
+@media(forced-colors:active){.chat-auto-mascot{color:CanvasText}.chat-auto-orbit{border-color:Highlight;background:transparent}}

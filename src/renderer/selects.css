@@ -1,0 +1,96 @@
+/* Native semantics, studio styling. Keep values, keyboard navigation, forms and
+   change handlers intact; newer Chromium also styles its top-layer picker. */
+:where(select){
+ font:inherit;
+ font-size:11px;
+ min-width:0;
+ max-width:100%;
+ color:var(--text);
+ background-color:var(--surface);
+ border:1px solid var(--line-hover,var(--line));
+ border-radius:6px;
+}
+select:not([multiple]):not([size]){
+ appearance:none;
+ min-height:29px;
+ padding:5px 28px 5px 9px;
+ border:1px solid var(--line-hover,var(--line));
+ border-radius:6px;
+ color:var(--text);
+ background-color:var(--surface);
+ background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+ background-repeat:no-repeat;
+ background-size:4px 4px;
+ background-position:calc(100% - 13px) 50%,calc(100% - 9px) 50%;
+ cursor:pointer;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+ transition:border-color .12s;
+}
+select:not([multiple]):not([size]):hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 48%,var(--line-hover,var(--line)))}
+select:not([multiple]):not([size]):focus-visible{border-color:var(--accent);outline:1px solid var(--accent);outline-offset:1px}
+select:disabled{opacity:.55;cursor:not-allowed}
+select option,select optgroup{background:var(--surface);color:var(--text)}
+select option:disabled{color:var(--muted)}
+.conversation-catalog-tools .conversation-catalog-project-filter{height:31px;min-height:31px;max-width:min(260px,100%);font-size:11px}
+@supports (appearance:base-select) and selector(::picker(select)){
+ select:not([multiple]):not([size]){
+  appearance:base-select;
+  background-image:none;
+  padding-inline:9px 10px;
+  align-items:center;
+  gap:9px;
+ }
+ select:not([multiple]):not([size])::picker-icon{
+  content:"";
+  flex:none;
+  width:7px;height:7px;
+  margin:0 1px 3px auto;
+  border-right:1.5px solid var(--muted);
+  border-bottom:1.5px solid var(--muted);
+  rotate:45deg;
+  transition:rotate .15s,border-color .15s;
+ }
+ select:not([multiple]):not([size]):open::picker-icon{rotate:225deg;margin-bottom:0;border-color:var(--accent)}
+ select:not([multiple]):not([size]):open{border-color:var(--accent)}
+ select:not([multiple]):not([size])::picker(select){
+  appearance:base-select;
+  margin-block:4px;
+  min-width:anchor-size(width);
+  max-width:min(500px,calc(100vw - 20px));
+  max-height:min(320px,55dvh);
+  padding:4px;
+  overflow:auto;
+  scrollbar-width:thin;
+  border:1px solid var(--line-hover,var(--line));
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--text);
+  box-shadow:var(--shadow,0 8px 24px #0005);
+ }
+ select:not([multiple]):not([size]) option{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:29px;
+  padding:6px 9px;
+  border-radius:4px;
+  background:transparent;
+  color:var(--text);
+  font-size:11px;
+  line-height:1.35;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+ }
+ select:not([multiple]):not([size]) option:checked{background:var(--accent-bg);color:var(--accent)}
+ select:not([multiple]):not([size]) option:hover,select:not([multiple]):not([size]) option:focus-visible{background:var(--surface2);color:var(--text)}
+ select:not([multiple]):not([size]) option:checked:hover{background:var(--accent-bg);color:var(--accent)}
+ select:not([multiple]):not([size]) option:disabled{opacity:.5;cursor:not-allowed}
+ select:not([multiple]):not([size]) option::checkmark{order:1;margin-inline-start:auto;font-size:12px;color:var(--accent)}
+ select:not([multiple]):not([size]) optgroup{padding:3px 0;font-size:11px;color:var(--muted)}
+}
+/* Keep compact inline chat selectors compact. */
+.composer-toolbar select:not([multiple]):not([size]){min-height:26px;padding-block:3px;font-size:11px}
+@media(prefers-reduced-motion:reduce){select,select::picker-icon{transition:none!important}}

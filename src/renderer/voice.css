@@ -1,0 +1,12 @@
+.voice-mic.recording{color:#ff777e;background:rgba(255,100,112,.13);border-radius:7px}
+.voice-status{display:flex;align-items:center;gap:8px;min-height:27px;margin:6px 8px 4px;padding:5px 9px;border:1px solid var(--border);border-radius:7px;font-size:11px;color:var(--muted)}
+.voice-status .voice-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.voice-status .voice-time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.voice-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--accent);animation:voice-pulse 1.5s ease-out infinite}
+.voice-status.recording .voice-dot{background:#ff777e}.voice-status.recording .voice-label{color:#ff777e}
+@keyframes voice-pulse{0%{box-shadow:0 0 0 0 currentColor;opacity:1}80%,100%{box-shadow:0 0 0 6px transparent;opacity:.65}}
+.voice-fields{display:grid;gap:12px;min-width:0}
+.voice-fields[hidden]{display:none}
+.voice-file-row{display:flex;align-items:center;gap:8px;min-width:0}.voice-file-row input{flex:1;min-width:0}
+.voice-settings-card>.btn{align-self:flex-start;margin-top:10px}
+@media(prefers-reduced-motion:reduce){.voice-dot{animation:none}}

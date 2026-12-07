@@ -1,0 +1,18 @@
+.access-vault,.access-editor-fields{display:grid;gap:13px;min-width:0}
+.access-vault-hero,.access-vault-toolbar,.access-vault-row,.access-vault-row-title{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.access-vault-hero{padding:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.access-vault-hero h2,.access-vault-hero p{margin:0}.access-vault-hero p{margin-top:5px;font-size:12px}
+.access-vault-symbol,.access-vault-row-icon{display:grid;place-items:center;width:38px;height:38px;color:var(--accent);background:var(--accent-bg);border-radius:9px;flex:none}
+.access-vault-tabs{overflow-x:auto;scrollbar-width:thin}
+.access-vault-toolbar{justify-content:space-between}
+.access-vault-toolbar>input{flex:1;min-width:min(180px,100%);max-width:380px}
+.access-vault-list{display:grid;gap:9px}
+.access-vault-row.card{margin:0;padding:12px;gap:10px}
+.access-vault-row-info{flex:1;min-width:min(220px,100%)}
+.access-vault-row-title{gap:6px;margin-bottom:4px}
+.access-vault-row-info>small,.access-vault-row-info>p{overflow-wrap:anywhere}
+.access-vault-row-info>p{font-size:11px;margin:4px 0 0}
+.access-vault-row>.button-row{margin-left:auto;flex-wrap:wrap}
+.access-editor-fields[hidden],.access-editor-fields .field[hidden]{display:none}
+.access-editor-fields .field{margin:0}
+.access-editor-fields textarea{min-height:90px}

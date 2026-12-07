@@ -1,0 +1,92 @@
+.editor-explorer-tabs{display:flex;align-items:center;gap:3px;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:6px;flex:none}
+.editor-explorer-tab{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);padding:7px 6px;min-width:0;flex:1;border-radius:5px;justify-content:center}.editor-explorer-tab svg{width:13px;height:13px}.editor-explorer-tab.active,.editor-explorer-tab:hover{background:var(--accent-bg);color:var(--accent)}
+.tree-scope{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--accent);margin-bottom:7px}
+.cm-panels .cm-search{padding:9px 12px!important;display:flex;align-items:center;flex-wrap:wrap;gap:5px;position:relative;padding-right:30px!important}.cm-panels .cm-textfield{min-width:110px;max-width:230px;padding:5px 7px!important}.cm-panels .cm-button{padding:5px 8px!important;font-size:11px!important;cursor:pointer}.cm-panels .cm-button:hover{border-color:var(--accent);color:var(--accent)}.cm-panels .cm-search label{display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;min-height:29px;margin:0 4px 0 2px;padding:0;font-size:11px;line-height:14px;color:var(--muted);white-space:nowrap;cursor:pointer}.cm-panels .cm-search label>input[type=checkbox]{display:block;flex:0 0 14px;width:14px;height:14px;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}.cm-panels .cm-search button[name=close]{color:var(--muted);font-size:18px}
+.project-search-pane{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1}.project-search-pane>select,.project-search-pane input,.quick-open-body>input{min-width:0;width:100%;background:var(--bg);border:1px solid var(--line-hover);color:var(--text);border-radius:5px;padding:7px 8px;font-size:12px}.search-query-row{display:flex;align-items:center;gap:3px}.search-query-row>input{flex:1}.search-options{display:flex;gap:5px}.search-option{border:1px solid var(--line);border-radius:4px;font:600 11px var(--mono);padding:4px 8px;color:var(--muted)}.search-option.active{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}.search-scope{font-size:11px;color:var(--muted)}.search-scope input{margin-top:7px}
+.project-search-results{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;padding-bottom:12px}.search-feedback,.search-summary,.search-footnote,.search-limit{font-size:11px;color:var(--muted);padding:8px 3px;line-height:1.5}.search-feedback{display:flex;gap:8px;align-items:center}.search-limit{color:var(--warn)}.search-feedback.danger{color:var(--bad)}.search-spinner{width:13px;height:13px;flex:none;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:editor-search-spin .7s linear infinite}@keyframes editor-search-spin{to{transform:rotate(360deg)}}
+.search-result-group{margin:0 0 7px;border-bottom:1px solid var(--line);padding-bottom:6px}.search-result-group summary{display:flex;align-items:center;gap:6px;cursor:pointer;padding:5px 3px;font-size:11px}.search-result-group summary .badge{margin-left:auto}.search-result-path{font-size:10px;color:var(--faint);padding:0 5px 4px}.search-match{display:flex;gap:7px;align-items:flex-start;text-align:left;padding:5px 3px;width:100%;min-width:0;white-space:normal;border-radius:4px;font:11px/1.5 var(--mono)}.search-match:hover,.search-path-result:hover,.search-path-result.highlighted{background:var(--surface2)}.search-line{color:var(--faint);min-width:24px;text-align:right}.search-snippet{min-width:0;overflow-wrap:anywhere;color:var(--muted)}.search-snippet mark{background:var(--accent-bg);color:var(--accent);border-bottom:1px solid var(--accent)}
+.search-path-result{display:flex;align-items:center;gap:9px;width:100%;padding:7px 5px;text-align:left;min-width:0;border-radius:5px}.search-path-label{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;font-size:12px}.search-path-label small{font-size:10px;color:var(--muted)}.quick-open-results{max-height:52vh;overflow:auto;margin-top:8px}
+.editor-shortcut-settings{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}.shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 0;border-bottom:1px solid var(--line)}.shortcut-row>div{display:grid;gap:5px}.shortcut-row input{width:150px;flex:none;text-align:center;font:12px var(--mono);color:var(--accent);background:var(--bg);border:1px solid var(--line-hover);border-radius:6px;padding:8px}.shortcut-row small{font-size:11px}
+
+/* Independent editing groups and compact, horizontally scrollable tabs. */
+.editor-workbench,.editor-split,.editor-split-child{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden}
+.editor-workbench{background:var(--bg)}.editor-split.split-column{flex-direction:column}.editor-split-child{flex-grow:1;flex-shrink:1}
+.editor-split-handle{background:var(--line);position:relative;flex:0 0 5px;touch-action:none;z-index:3;transition:background .15s}.split-row>.editor-split-handle{cursor:col-resize}.split-column>.editor-split-handle{cursor:row-resize}.editor-split-handle:hover,.editor-split-handle.resizing,.editor-split-handle:focus-visible{background:var(--accent)}
+.editor-group{flex:1;min-width:0;min-height:0;position:relative;container-type:inline-size}.editor-group.group-active>.code-tabs-bar{box-shadow:inset 0 -1px var(--accent)}.code-tabs-bar{display:flex;align-items:stretch;min-width:0;flex:none;min-height:37px;background:var(--side);border-bottom:1px solid var(--line);overflow:hidden}
+.code-tabs-strip{display:flex;flex:1;align-items:stretch;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--line-hover) transparent;overscroll-behavior:contain}
+.code-file-tab{position:relative;display:flex;align-items:center;flex:0 0 auto;max-width:225px;min-width:100px;border-right:1px solid var(--line);border-top:2px solid transparent;color:var(--muted);padding:0 3px 0 0;background:var(--side);gap:2px}
+.code-file-tab.selected{background:var(--surface);color:var(--text);border-top-color:var(--muted)}.group-active .code-file-tab.selected{border-top-color:var(--accent)}.code-file-tab:hover{background:var(--surface2);color:var(--text)}.code-file-tab.dragging{opacity:.45}
+.code-tab-open{display:flex;align-items:center;min-width:0;flex:1;gap:6px;padding:6px 4px 6px 10px;font-size:11px;text-align:left}.code-tab-open>svg{width:14px;height:14px}.code-tab-close.icon-btn{flex:none;padding:4px;width:23px;height:23px;opacity:0.55}.code-tab-close svg{width:13px;height:13px}.code-file-tab.selected .code-tab-close,.code-file-tab:hover .code-tab-close,.code-tab-close:focus-visible{opacity:1}
+.code-tab-dirty{width:7px;height:7px;flex:none;border-radius:50%;background:var(--warn);margin:0 3px}.code-tab-dirty[hidden]{display:none}
+.code-tabs-actions{display:flex;align-items:center;border-left:1px solid var(--line);background:var(--surface);flex:none;padding:0 3px;gap:1px}.code-tabs-actions .icon-btn{width:25px;height:27px;padding:5px}.code-tabs-actions svg{width:14px;height:14px}.empty-tabs-caption{font-size:11px;color:var(--faint);align-self:center;padding:0 10px;white-space:nowrap}
+.editor-drop-target{box-shadow:inset 0 0 0 2px var(--accent)!important}.editor-group .editor-empty{padding:20px;text-align:center}.editor-empty p{max-width:100%;line-height:1.5;text-align:center}.editor-close-note{display:grid;gap:12px;color:var(--text)}.editor-close-list{max-height:36vh;overflow:auto;padding-left:20px;font-size:12px;color:var(--warn);overflow-wrap:anywhere}.editor-menu-list{display:grid;gap:5px}.editor-menu-row{justify-content:flex-start;text-align:left}.editor-menu-row:hover{background:var(--surface2);color:var(--accent)}
+@container (max-width:620px){.editor-group .editor-status{gap:6px}.code-file-tab{max-width:165px}.code-tabs-actions .icon-btn{width:23px}}
+@container (max-width:320px){.code-tabs-actions{gap:0;padding:0 1px}.code-tabs-actions .icon-btn{width:21px;padding:3px}.code-file-tab{min-width:74px;max-width:135px}.code-tab-open{padding-left:5px}.editor-group .editor-status>span:last-child{display:none}}
+
+/* The shortcut catalog is grouped and searchable; each command can be unbound. */
+.shortcut-settings-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.shortcut-settings-head p{margin-top:5px}
+.shortcut-group-tabs{display:flex;gap:4px;overflow:auto;border-bottom:1px solid var(--line)}
+.shortcut-group-tabs .project-tab{padding:7px 10px}
+.shortcut-filter-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.shortcut-filter-row>input{min-width:180px;max-width:360px;flex:1;height:29px;padding:6px 8px;background:var(--bg);color:var(--text);border:1px solid var(--line-hover);border-radius:6px}
+.shortcut-row{gap:10px;padding:9px 0}
+.shortcut-row>.shortcut-description{min-width:0}
+.shortcut-row>.shortcut-binding{display:flex;align-items:center;gap:5px;flex:none}
+.shortcut-binding input{width:156px;height:29px;padding:4px 6px;font-size:11px}
+.shortcut-binding .icon-btn{color:var(--muted)}
+.shortcut-row.shortcut-conflicting .shortcut-binding input{border-color:var(--bad);color:var(--bad)}
+.shortcut-conflict{color:var(--bad);font-size:11px}
+@media(max-width:940px){.shortcut-row{flex-wrap:wrap}.shortcut-binding input{width:146px}}
+
+/* File commands share the tab rail. The floating menu never consumes editor height. */
+.code-tabs-actions .editor-quick-action:not(:disabled){color:var(--accent)}
+.code-tabs-actions .editor-quick-action.has-changes{background:var(--accent-bg)}
+.code-tabs-actions .icon-btn[aria-expanded="true"]{background:var(--accent-bg);color:var(--accent)}
+.editor-menu-popover{position:fixed;z-index:90;width:min(340px,calc(100vw - 16px));padding:5px;gap:2px;overflow:auto;background:var(--surface);border:1px solid var(--line-hover);border-radius:8px;box-shadow:var(--shadow);scrollbar-width:thin;-webkit-app-region:no-drag}
+.editor-menu-popover .editor-menu-row{width:100%;min-height:29px;justify-content:flex-start;padding:5px 8px;gap:8px;font-size:11px;white-space:normal}
+.editor-menu-popover .button-label{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.editor-menu-popover .editor-menu-shortcut{font:10px/1.3 var(--mono);font-weight:400;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto;text-align:right;align-self:center;letter-spacing:-.15px}
+.editor-menu-popover .editor-menu-row:hover .editor-menu-shortcut,.editor-menu-popover .editor-menu-row:focus-visible .editor-menu-shortcut{color:var(--text)}
+.editor-menu-popover .ui-icon{flex:none}
+.editor-menu-popover .editor-menu-divider{border:0;border-top:1px solid var(--line);margin:4px 3px}
+.editor-menu-popover .editor-menu-row[aria-checked="true"]{color:var(--accent)}
+
+/* Independent panels and an editor-only distraction-free layout. */
+.code-layout-controls{display:inline-flex;align-items:center;gap:2px;padding:0 3px;border:1px solid var(--line);border-radius:6px;flex:none}
+.code-layout-controls .icon-btn{flex:none;color:var(--muted)}
+.code-layout-controls .icon-btn.active-toggle{color:var(--accent);background:var(--accent-bg)}
+.code-layout-controls .icon-btn:hover{color:var(--text)}
+.editor-explorer-tabs>.icon-btn{flex:none}
+.app.code-sidebar-hidden{grid-template-columns:minmax(0,1fr)}
+.app.code-sidebar-hidden>.sidebar{display:none}
+.app.code-sidebar-hidden>.main{grid-column:1;min-width:0}
+.app.code-sidebar-hidden>.jubart-window-header{grid-template-columns:185px minmax(0,1fr)}
+.app.code-sidebar-hidden>.jubart-window-header.controls-left{grid-template-columns:245px minmax(0,1fr)}
+.app.code-focus-mode>.jubart-window-header .top-actions>.segmented{display:none}
+.app.code-focus-mode>.jubart-window-header .top-actions>.badge{display:none}
+.app.code-focus-mode>.jubart-window-header .header-simple-view-switch,.app.code-focus-mode>.jubart-window-header .header-language-picker{display:none}
+@media(max-width:1050px){.app.code-sidebar-hidden>.jubart-window-header.controls-left{grid-template-columns:215px minmax(0,1fr)}}
+@media(max-width:850px){.app.code-sidebar-hidden>.jubart-window-header{grid-template-columns:130px minmax(0,1fr)}.app.code-sidebar-hidden>.jubart-window-header.controls-left{grid-template-columns:185px minmax(0,1fr)}}
+
+/* Syntax-aware miniature code map, independent from editor scrollbars. */
+.editor-host .cm-editor.jubart-minimap-enabled .cm-scroller{margin-right:104px}
+.editor-minimap{position:absolute;right:0;top:0;width:104px;bottom:0;border-left:1px solid var(--line);background:color-mix(in srgb,var(--bg) 88%,var(--surface) 12%);overflow:hidden;cursor:pointer;touch-action:none;user-select:none;z-index:2}
+.editor-minimap .minimap-canvas{position:absolute;inset:0;pointer-events:none}
+.editor-minimap .minimap-viewport{position:absolute;left:0;right:0;pointer-events:none;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:2px;background:color-mix(in srgb,var(--accent) 11%,transparent);min-height:2px}
+.editor-minimap:hover .minimap-viewport,.editor-minimap.minimap-dragging .minimap-viewport{background:color-mix(in srgb,var(--accent) 19%,transparent);border-color:var(--accent)}
+.editor-minimap.minimap-dragging{cursor:ns-resize}
+.editor-minimap:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+@container (max-width:470px){.editor-host .cm-editor.jubart-minimap-enabled .cm-scroller{margin-right:0}.editor-host .editor-minimap{display:none}}
+
+
+/* Full file path: one compact, copyable entry for each active editor pane. */
+.editor-status{min-width:0;overflow:hidden}
+.editor-status>.badge,.editor-status>span{flex:none;white-space:nowrap}
+.editor-status-path{display:flex;align-items:center;justify-content:flex-start;gap:5px;min-width:24px;flex:1 1 0;max-width:100%;height:23px;padding:2px 5px;border:0;border-radius:4px;background:transparent;color:var(--muted);font:10px var(--mono);text-align:left;overflow:hidden;cursor:pointer}
+.editor-status-path>.ui-icon{width:12px;height:12px;flex:none}
+.editor-status-path>.button-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-status-path:hover,.editor-status-path:focus-visible{background:var(--surface2);color:var(--accent)}
+@container (max-width:620px){.editor-status>.editor-status-encoding,.editor-status>.editor-status-indent{display:none}}
+@container (max-width:420px){.editor-status>.editor-status-language,.editor-status>.badge:not(:first-child){display:none}.editor-status>.editor-position{font-size:9px}}
+@container (max-width:270px){.editor-status>.editor-position{display:none}}

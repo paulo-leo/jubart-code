@@ -1,0 +1,120 @@
+/* Shared action-control design system.
+   The compact Jubart Teams button is the canonical size for all actions.
+   Legacy .small is retained as a compatibility alias, not a second size. */
+:root{
+  --jubart-action-height:29px;
+  --jubart-action-font:11px;
+  --jubart-action-icon:14px;
+  --jubart-action-padding:9px;
+  --jubart-action-gap:7px;
+  --jubart-action-radius:8px;
+  --jubart-action-space:12px;
+}
+.ui-icon{display:block;flex-shrink:0;aspect-ratio:1;vertical-align:middle}
+:where(.btn,.icon-btn,.nav-btn,.tree-btn,.project-tab,.integration-tab,.editor-explorer-tab,.code-tab-open,.file-row,.thread-row,.project-row,.segmented button,.more-tool-row,.provider-preset)>.ui-icon{align-self:center;flex:none;vertical-align:middle}
+
+/* No primary/secondary, plugin, modal, or toolbar-specific sizes. */
+button.btn,button.btn.small{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:var(--jubart-action-height);height:var(--jubart-action-height);
+  max-width:100%;box-sizing:border-box;
+  gap:var(--jubart-action-gap);padding:0 var(--jubart-action-padding);
+  font-size:var(--jubart-action-font);font-weight:600;line-height:1.25;
+  border-radius:var(--jubart-action-radius);white-space:nowrap;
+}
+button.btn>.button-label{
+  min-width:0;max-width:100%;line-height:1.25;align-self:center;
+  margin-block:0;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;
+}
+button.btn>.ui-icon,button.icon-btn>.ui-icon{
+  width:var(--jubart-action-icon);height:var(--jubart-action-icon);
+  flex:0 0 var(--jubart-action-icon);align-self:center;margin:0;
+}
+button.icon-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:var(--jubart-action-height);height:var(--jubart-action-height);
+  min-width:var(--jubart-action-height);min-height:var(--jubart-action-height);
+  padding:0;flex:none;border-radius:var(--jubart-action-radius);
+}
+button.btn:focus-visible,button.icon-btn:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;
+}
+button.btn:disabled,button.icon-btn:disabled{cursor:not-allowed}
+
+/* Structural controls (tabs, row affordances and the application's window
+   chrome) retain their deliberately smaller hit area; the chat send button,
+   navigation tabs and graphical choices retain their distinct purpose. */
+button.code-tab-close.icon-btn, .terminal-tab button.icon-btn,
+button.thread-rename.icon-btn,.side-title button.icon-btn{
+  width:23px;height:23px;min-width:23px;min-height:23px;padding:0;
+}
+.code-tabs-actions button.icon-btn{width:25px;height:27px;min-width:25px;min-height:27px;padding:0}
+.sidebar .sidebar-primary{min-height:var(--jubart-action-height)}
+button.btn.editor-menu-row,.design-component-palette button.btn{
+  justify-content:flex-start;text-align:left;
+}
+/* Menu options use a fixed icon column even for legacy .btn.small
+   controls. The shared button centering must not center menu labels. */
+.page-floating-panel button.page-floating-item{
+  display:grid;grid-template-columns:var(--jubart-action-icon) minmax(0,1fr);
+  align-items:center;justify-content:start;justify-items:start;text-align:left;
+  min-height:var(--jubart-action-height);height:auto;width:100%;
+  padding:5px var(--jubart-action-padding);white-space:normal;
+  font-size:var(--jubart-action-font);line-height:1.25;gap:var(--jubart-action-gap);
+}
+.page-floating-panel button.page-floating-item>.ui-icon{
+  grid-column:1;grid-row:1;justify-self:center;
+}
+.page-floating-panel button.page-floating-item>.button-label{
+  grid-column:2;grid-row:1;justify-self:start;min-width:0;
+  text-align:left;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;
+}
+
+/* Action rows and adjacent input controls share a baseline. */
+.button-row,.plugin-actions,.modal-footer{
+  align-items:center;gap:var(--jubart-action-gap);flex-wrap:wrap;min-width:0;
+}
+/* Vertical spacing belongs to block sections, not inline status badges.
+   A bare badge can be adjacent to a button in a horizontal flex row; adding
+   a top margin there shifts its center and breaks the common toolbar baseline.
+   Keep spacing for actual stacked sections (including SSH badge groups). */
+:is(.empty-card,.ssh-badges,.card-grid,.capture-grid,.resource-list,.project-notice,.delivery-alert)
++ :is(.button-row,.plugin-actions,.automation-footer,.project-run-controls,button.btn){
+  margin-block-start:var(--jubart-action-space);
+}
+:is(.empty-card,.product-canvas-empty) > :is(p,h3,.muted) + :is(.button-row,button.btn){
+  margin-block-start:8px;
+}
+/* A list wrapper can itself end in an empty-state card. The action footer
+   must have breathing room even when the empty card is not a direct sibling. */
+:is(.card-grid,.capture-grid,.resource-list,.jdata,.project-handoffs,.teams-tab-body):has(> .empty-card:last-child)
++ :is(.button-row,.plugin-actions,.automation-footer,button.btn){
+  margin-block-start:var(--jubart-action-space);
+}
+:is(.page-heading,.section-title,.project-section-head,.jsection-head,.product-section-title,.teams-pane-heading){
+  flex-wrap:wrap;gap:10px;min-width:0;
+}
+:is(.page-heading,.section-title,.project-section-head,.jsection-head,.product-section-title,.teams-pane-heading)>div{min-width:0}
+:is(.page-heading,.section-title,.project-section-head,.jsection-head,.product-section-title,.teams-pane-heading)>.button-row{flex-shrink:0;max-width:100%}
+:is(.jserver-bar,.jquery-toolbar,.jfilter-row,.jcli-command,.composer-toolbar,.browser-toolbar,.mobile-preview-toolbar,.terminal-font-controls,.delivery-fields,.git-workflow .field,.ssh-key-input) :is(select,input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range])){
+  box-sizing:border-box;min-height:var(--jubart-action-height);height:var(--jubart-action-height);
+  padding-block:0;padding-inline:8px;font-size:var(--jubart-action-font);max-width:100%;
+  line-height:1.25;vertical-align:middle;
+}
+:is(.jquery-toolbar,.jfilter-row){flex-wrap:wrap}
+.jquery-toolbar .field{min-width:130px}
+.composer-toolbar select{min-width:0;max-width:min(200px,100%)}
+.ssh-key-input{flex-wrap:wrap}
+.ssh-key-input input{flex:1 1 160px}
+.jplugin-brand{min-width:0;align-items:center}
+.jplugin-brand>div{min-width:0}
+.jplugin-brand p{overflow-wrap:anywhere}
+.jplugin-features{gap:5px;margin-block:12px}
+.jplugin-card>.button-row{margin-top:0}
+.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.form-grid.form-grid-port{grid-template-columns:minmax(0,1fr) 100px}
+.form-grid .field{min-width:0}
+.form-grid select{min-width:0;max-width:100%}
+@media(max-width:620px){
+ .form-grid:not(.form-grid-port){grid-template-columns:minmax(0,1fr)}
+}

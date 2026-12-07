@@ -1,0 +1,18 @@
+/* The slim handle takes no layout space and becomes visible on hover. */
+.app:not(.chat-focus-mode):not(.code-sidebar-hidden){grid-template-columns:var(--panel-sidebar-width,248px) minmax(0,1fr)}
+.app .files-pane{width:var(--panel-explorer-width,258px)}
+.app .chat-inspector{width:var(--panel-inspector-width,300px)}
+.resizable-panel{position:relative}
+.panel-resize-handle{position:absolute;z-index:12;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;user-select:none;outline-offset:-3px}
+.panel-resize-handle.resize-left{left:0}
+.panel-resize-handle.resize-right{right:0}
+.panel-resize-handle::after{content:"";position:absolute;inset-block:0;width:2px;opacity:0;background:var(--accent);transition:opacity .12s}
+.panel-resize-handle.resize-left::after{left:0}
+.panel-resize-handle.resize-right::after{right:0}
+.panel-resize-handle:hover::after,.panel-resize-handle:focus-visible::after,.app.panel-resizing[data-resizing-panel="sidebar"] [data-panel-resize="sidebar"]::after,.app.panel-resizing[data-resizing-panel="explorer"] [data-panel-resize="explorer"]::after,.app.panel-resizing[data-resizing-panel="inspector"] [data-panel-resize="inspector"]::after{opacity:1}
+.app.panel-resizing,.app.panel-resizing *{cursor:col-resize!important;user-select:none!important}
+@media(max-width:1150px){.app .chat-inspector{width:var(--panel-inspector-width,252px)}}
+@media(max-width:1050px){.app:not(.chat-focus-mode):not(.code-sidebar-hidden){grid-template-columns:var(--panel-sidebar-width,215px) minmax(0,1fr)}.app .files-pane{width:var(--panel-explorer-width,205px)}}
+@media(max-width:920px){.app .chat-inspector{width:var(--panel-inspector-width,222px)}}
+@media(max-width:850px){.app:not(.chat-focus-mode):not(.code-sidebar-hidden){grid-template-columns:var(--panel-sidebar-width,175px) minmax(0,1fr)}.app .files-pane{width:var(--panel-explorer-width,170px)}}
+@media(prefers-reduced-motion:reduce){.panel-resize-handle::after{transition:none}}

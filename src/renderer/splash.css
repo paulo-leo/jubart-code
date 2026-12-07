@@ -1,0 +1,55 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#eaf7ff;background:#081a29}
+html,body{height:100%;width:100%;margin:0;overflow:hidden}
+.splash{height:100%;position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;padding:24px 32px 25px;overflow:hidden;border:1px solid #246078;background:radial-gradient(ellipse at 50% 25%,#1b5366 0%,#102f42 34%,#081a29 77%);user-select:none}
+.ocean{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.caustics{position:absolute;inset:-45%;background:repeating-conic-gradient(from 18deg at 48% 8%,transparent 0deg 8deg,#63e9e810 12deg 14deg,transparent 16deg 23deg);filter:blur(12px);animation:waterlight 12s ease-in-out infinite alternate;transform-origin:50% 0}
+.light-ray{position:absolute;top:-150px;width:110px;height:680px;background:linear-gradient(180deg,#a6f9ff1d,transparent 86%);filter:blur(20px);transform:rotate(36deg);animation:ray 7s ease-in-out infinite alternate}
+.ray-a{left:12%}.ray-b{left:76%;width:62px;animation-delay:-4s}
+.current{position:absolute;left:50%;top:42%;width:680px;height:330px;border:1px solid #98e4ff16;border-radius:50%;transform:translate(-50%,-50%) rotate(-17deg);box-shadow:0 0 52px #257cff0b}
+.current-b{width:780px;height:385px;transform:translate(-50%,-50%) rotate(20deg)}
+.splash-top,.splash-caption,.progress-info{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.splash-top{font-size:10px;letter-spacing:2px;color:#a5c9db;font-weight:600}
+.splash-edition{display:flex;align-items:center;gap:9px}.splash-edition i{width:6px;height:6px;display:block;border-radius:50%;background:#50ecd9;box-shadow:0 0 12px #4deedc;animation:beacon 2s ease-in-out infinite}
+#version{font-family:ui-monospace,Consolas,monospace;letter-spacing:0;color:#86a8be}
+.identity{display:flex;align-items:center;flex-direction:column;text-align:center;position:relative;gap:2px}
+.sonar{position:relative;display:grid;place-items:center;width:222px;height:222px;isolation:isolate;margin:-11px auto -7px}
+.halo{position:absolute;inset:22px;border-radius:50%;background:radial-gradient(circle,#66edec25 0%,#1977ba16 52%,transparent 72%);filter:blur(8px)}
+.orbit,.pulse{position:absolute;border-radius:50%;pointer-events:none}
+.orbit-outer{inset:8px;border:1px dashed #5ddfdc44;animation:spin 22s linear infinite}
+.orbit-outer::before,.orbit-inner::before{content:"";position:absolute;width:7px;height:7px;background:#63eee2;border-radius:50%;top:15%;left:15%;box-shadow:0 0 12px #4deedc}
+.orbit-inner{inset:28px;border:1px solid #43bacc54;border-top-color:#8cedff;border-right-color:transparent;animation:spin 7s linear infinite reverse}
+.orbit-inner::before{background:#92dfff;width:4px;height:4px;top:89%;left:23%}
+.pulse{inset:34px;border:1px solid #78e4ec;animation:sonar 3.4s ease-out infinite;opacity:0}
+.pulse-two{animation-delay:-1.7s}
+.whale-float{position:relative;z-index:2;width:151px;height:145px;display:grid;place-items:center;animation:whale-arrive .8s cubic-bezier(.18,.8,.22,1) both,swim 4s ease-in-out .8s infinite}
+.whale{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 8px 14px #010b1b8f) drop-shadow(0 0 19px #7fd5ff63)}
+.spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#8af9ee;box-shadow:0 0 11px #61ebf1;animation:beacon 2.7s ease-in-out infinite}
+.spark-a{left:23px;top:55%}.spark-b{right:26px;top:22%;animation-delay:-1s}.spark-c{right:50px;bottom:20px;animation-delay:-2s}
+h1{font-size:38px;letter-spacing:-1.7px;font-weight:720;margin:0;line-height:1.1;text-shadow:0 3px 20px #05121d90}h1 span{color:#65e5db}
+.tagline{font-size:12px;color:#a4bfd1;margin:11px 0 3px;line-height:1.5;max-width:95%}
+.splash-footer{position:relative;z-index:2;margin-top:17px}
+.progress-info{font-size:12px;font-weight:500;color:#d7e8f0;margin-bottom:10px}
+#percent{font-size:11px;font-variant-numeric:tabular-nums;color:#74e8df}
+.progress{height:4px;background:#183d50;overflow:hidden;border-radius:8px;box-shadow:0 0 0 1px #8bd8ed12}
+.progress-fill{width:12%;height:100%;position:relative;border-radius:8px;background:linear-gradient(90deg,#2e9ce9,#49decf,#b0fff1);box-shadow:0 0 13px #70f6e0;transition:width .55s cubic-bezier(.2,.7,.3,1)}
+.progress-fill::after{content:"";position:absolute;top:0;bottom:0;width:65px;background:linear-gradient(90deg,transparent,#e9fffcab,transparent);animation:travel 1.6s linear infinite}
+[data-phase=workspace] .progress-fill{width:38%}[data-phase=tools] .progress-fill{width:67%}[data-phase=interface] .progress-fill{width:88%}[data-phase=ready] .progress-fill{width:100%;transition-duration:.18s}
+.splash-caption{margin-top:12px;font-size:9px;color:#82a6bb;letter-spacing:1.4px}.splash-caption span:last-child{letter-spacing:0;font-size:10px;text-align:right}
+.wave{position:absolute;bottom:-35px;width:200%;height:142px;left:0;fill:#0f618839;animation:waves 11s linear infinite}
+.wave-back{bottom:-15px;fill:#257c9f2c}.wave-mid{bottom:-27px;fill:#1677972c;animation-duration:8s;animation-direction:reverse}.wave-front{bottom:-42px;fill:#40d4d620;animation-duration:6s}
+.bubbles{position:absolute;inset:0;overflow:hidden}.bubbles i{position:absolute;left:var(--x);width:var(--size);height:var(--size);bottom:-30px;border:1px solid #a0edff54;border-radius:50%;box-shadow:inset 1px 1px 3px #c0f7ff29;animation:bubble var(--time) linear var(--delay) infinite}
+.bubbles i:nth-child(1){--x:7%;--size:15px;--time:9s;--delay:-7s}.bubbles i:nth-child(2){--x:18%;--size:7px;--time:7s;--delay:-4s}.bubbles i:nth-child(3){--x:28%;--size:20px;--time:11s;--delay:-2s}.bubbles i:nth-child(4){--x:38%;--size:5px;--time:10s;--delay:-8s}.bubbles i:nth-child(5){--x:66%;--size:8px;--time:9s;--delay:-5s}.bubbles i:nth-child(6){--x:75%;--size:19px;--time:12s;--delay:-8s}.bubbles i:nth-child(7){--x:85%;--size:10px;--time:8s;--delay:-2s}.bubbles i:nth-child(8){--x:92%;--size:5px;--time:6s;--delay:-4s}.bubbles i:nth-child(9){--x:55%;--size:4px;--time:7s;--delay:-3s}.bubbles i:nth-child(10){--x:12%;--size:4px;--time:6s;--delay:-5s}.bubbles i:nth-child(11){--x:81%;--size:5px;--time:11s;--delay:-9s}.bubbles i:nth-child(12){--x:45%;--size:8px;--time:13s;--delay:-7s}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes swim{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-9px) rotate(3deg)}}
+@keyframes whale-arrive{from{transform:translateY(18px) scale(.86);opacity:.72}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes sonar{0%{transform:scale(.75);opacity:.65}100%{transform:scale(1.65);opacity:0}}
+@keyframes bubble{0%{transform:translate(0,0) scale(.8);opacity:0}12%,75%{opacity:.75}100%{transform:translate(25px,-480px) scale(1.15);opacity:0}}
+@keyframes waves{to{transform:translateX(-50%)}}
+@keyframes travel{from{transform:translateX(-65px)}to{transform:translateX(650px)}}
+@keyframes waterlight{from{transform:rotate(-8deg) scale(1)}to{transform:rotate(11deg) scale(1.1)}}
+@keyframes ray{from{opacity:.4}to{opacity:1}}
+@keyframes beacon{0%,100%{opacity:.5}50%{opacity:1}}
+[data-phase=ready] .identity{animation:ready-glow .24s ease-out both}@keyframes ready-glow{to{opacity:.75;transform:scale(1.025)}}
+@media(max-height:380px){.splash{padding:15px 24px}.sonar{width:170px;height:170px}.whale-float{width:112px;height:112px}h1{font-size:30px}.tagline{margin-top:5px}.splash-footer{margin-top:7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.pulse,.progress-fill::after{display:none}}

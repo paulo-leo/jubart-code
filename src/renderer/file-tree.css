@@ -1,0 +1,46 @@
+/* File-type glyphs follow Jubart's palette, not a copied icon pack. */
+.file-symbol.file-type{display:inline-grid;place-items:center;flex:none;width:17px;height:17px;min-width:17px;color:var(--muted);letter-spacing:normal;line-height:1;vertical-align:middle}
+.file-symbol>svg{width:16px;height:16px;display:block;overflow:visible}
+.file-symbol.symbol-folder,.file-symbol.symbol-folder-open{color:color-mix(in srgb,var(--muted) 76%,var(--accent) 24%)}
+.file-symbol.symbol-folder-open{color:var(--accent)}
+.file-symbol.symbol-php,.file-symbol.symbol-csharp,.file-symbol.symbol-kotlin{color:var(--syntax-keyword)}
+.file-symbol.symbol-python,.file-symbol.symbol-javascript,.file-symbol.symbol-json,.file-symbol.symbol-yaml{color:var(--syntax-number)}
+.file-symbol.symbol-java,.file-symbol.symbol-html,.file-symbol.symbol-svelte,.file-symbol.symbol-ruby,.file-symbol.symbol-swift,.file-symbol.symbol-pdf{color:var(--bad)}
+.file-symbol.symbol-css,.file-symbol.symbol-typescript,.file-symbol.symbol-react-ts,.file-symbol.symbol-go,.file-symbol.symbol-dart,.file-symbol.symbol-docker,.file-symbol.symbol-c,.file-symbol.symbol-cpp{color:var(--syntax-function)}
+.file-symbol.symbol-react,.file-symbol.symbol-database,.file-symbol.symbol-vue,.file-symbol.symbol-shell{color:var(--syntax-string)}
+.file-symbol.symbol-sass,.file-symbol.symbol-graphql{color:var(--syntax-keyword)}
+.file-symbol.symbol-image,.file-symbol.symbol-markdown,.file-symbol.symbol-xml,.file-symbol.symbol-git,.file-symbol.symbol-rust{color:var(--syntax-type)}
+.code-tab-open .file-symbol,.search-path-result .file-symbol,.chat-tree-row .chat-file-entry .file-symbol{width:17px;min-width:17px;height:17px}
+
+/* Each row draws continuous guides through its ancestor indentation only. */
+.file-tree{--tree-step:14px;--tree-origin:6px;--tree-guide:color-mix(in srgb,var(--muted) 23%,transparent)}
+.file-tree .code-tree-row{position:relative;height:25px;min-height:25px;gap:5px;padding-block:2px;padding-inline-start:calc(var(--tree-origin) + var(--tree-depth,0)*var(--tree-step));padding-inline-end:5px;border-radius:4px;text-align:left}
+.file-tree .code-tree-row::before{content:"";position:absolute;inset-block:0;left:var(--tree-origin);width:calc(var(--tree-depth,0)*var(--tree-step));background:repeating-linear-gradient(to right,transparent 0,transparent 6px,var(--tree-guide) 6px,var(--tree-guide) 7px,transparent 7px,transparent var(--tree-step));pointer-events:none}
+.file-tree-expander{display:grid;place-items:center;width:12px;height:15px;flex:none;color:var(--muted)}
+.file-tree-expander .ui-icon{width:12px;height:12px;stroke-width:1.7}
+.code-tree-row.file-folder[aria-expanded=true] .file-tree-expander{color:var(--text)}
+.code-tree-row:hover::before,.code-tree-row.selected::before{--tree-guide:color-mix(in srgb,var(--accent) 47%,transparent)}
+.code-tree-row .truncate{min-width:0;font-size:11px;line-height:18px}
+.chat-file-tree{--tree-step:14px;--tree-guide:color-mix(in srgb,var(--muted) 23%,transparent)}
+.chat-file-tree .chat-tree-row{position:relative;padding-left:calc(var(--tree-depth,0)*var(--tree-step))}
+.chat-file-tree .chat-tree-row::before{content:"";position:absolute;inset-block:0;left:3px;width:calc(var(--tree-depth,0)*var(--tree-step));pointer-events:none;background:repeating-linear-gradient(to right,transparent 0,transparent 6px,var(--tree-guide) 6px,var(--tree-guide) 7px,transparent 7px,transparent var(--tree-step))}
+.chat-file-tree .chat-tree-row:hover::before{--tree-guide:color-mix(in srgb,var(--accent) 47%,transparent)}
+.chat-file-tree .chat-tree-chevron,.chat-file-tree .chat-tree-spacer{width:12px;min-width:12px}
+.chat-file-tree .chat-tree-note{padding-left:calc(8px + var(--tree-depth,0)*var(--tree-step))}
+
+.explorer-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:2px;flex:none}
+.explorer-header-actions .icon-btn{width:24px;height:24px;min-height:24px;min-width:24px;padding:4px}
+.explorer-header-actions svg{width:13px;height:13px}
+.explorer-file-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:5px;margin:0 3px 9px;flex:none}
+.explorer-file-actions .explorer-create-button{min-width:0;justify-content:center;gap:5px;padding:4px 6px;height:26px;min-height:26px;font-size:10px}
+.explorer-file-actions .explorer-create-button .button-label{display:block;min-width:0;white-space:normal;text-align:center;line-height:1.1}
+.explorer-file-actions .explorer-create-button svg{width:13px;height:13px;flex:none;color:var(--accent)}
+.explorer-context-menu{width:min(260px,calc(100vw - 16px))}
+.explorer-menu-note{font-size:11px;padding:6px;white-space:normal}
+.explorer-import-result{display:grid;gap:8px}.explorer-import-error{border:1px solid var(--line);padding:9px;border-radius:6px}.explorer-import-error p{font-size:11px;margin-top:4px}
+
+/* Explorer drag targets remain visible without changing tree geometry. */
+.code-tree-row[draggable=true]{cursor:grab}
+.code-tree-row.explorer-dragging{opacity:.45;cursor:grabbing}
+.explorer-drop-target{outline:1px dashed var(--accent);outline-offset:-2px;background:var(--accent-bg)!important}
+.explorer-move-preview{padding:9px;border:1px solid var(--line);border-radius:6px;overflow-wrap:anywhere;font-size:11px}

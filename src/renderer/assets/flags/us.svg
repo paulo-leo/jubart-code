@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+ <path fill="#fff" d="M0 0h30v20H0z"/>
+ <path fill="#b31942" d="M0 0h30v1.54H0zM0 3.08h30v1.54H0zM0 6.15h30v1.54H0zM0 9.23h30v1.54H0zM0 12.31h30v1.54H0zM0 15.38h30v1.54H0zM0 18.46h30V20H0z"/>
+ <path fill="#3c3b6e" d="M0 0h12v10.77H0z"/>
+ <defs><pattern id="stars" width="2" height="2" patternUnits="userSpaceOnUse"><path fill="#fff" d="m1 .25.22.53.57.04-.43.37.14.56-.5-.3-.5.3.14-.56-.43-.37.57-.04z"/></pattern></defs>
+ <path fill="url(#stars)" d="M.2 .3h11.6v10.2H.2z"/>
+</svg>

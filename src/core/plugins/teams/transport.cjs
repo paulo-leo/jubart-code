@@ -1,0 +1,26 @@
+'use strict';
+const tls=require('node:tls'),crypto=require('node:crypto'),net=require('node:net'),os=require('node:os');
+const CIPHER='ECDHE-PSK-CHACHA20-POLY1305',MAX_FRAME=1600*1024,MAX_BUFFER=MAX_FRAME*2,INVITE_PREFIX='jubart-teams-v1.';
+const TLS_OPTIONS=Object.freeze({minVersion:'TLSv1.2',maxVersion:'TLSv1.2',ciphers:CIPHER,secureOptions:crypto.constants.SSL_OP_NO_TICKET,handshakeTimeout:8000});
+const randomKey=()=>crypto.randomBytes(32),randomId=()=>crypto.randomUUID();
+const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const keyValid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v)&&Buffer.from(v,'base64url').length===32&&Buffer.from(v,'base64url').toString('base64url')===v;
+const validHost=v=>typeof v==='string'&&v.length<=64&&net.isIP(v)>0&&v!=='0.0.0.0'&&v!=='::';
+function addresses(){const results=[{address:'127.0.0.1',label:'Somente neste computador (teste)'}];for(const [name,entries] of Object.entries(os.networkInterfaces()))for(const a of entries||[])if(!a.internal&&a.family==='IPv4'&&validHost(a.address)&&!results.some(x=>x.address===a.address))results.push({address:a.address,label:name+' · '+a.address});return results;}
+function makeInvite(value){return INVITE_PREFIX+Buffer.from(JSON.stringify(value),'utf8').toString('base64url');}
+function parseInvite(code,now=Date.now()){
+ if(typeof code!=='string'||code.length>2048||!code.startsWith(INVITE_PREFIX))throw Error('Código de convite Jubart Teams inválido.');
+ const raw=code.slice(INVITE_PREFIX.length);if(!/^[A-Za-z0-9_-]+$/.test(raw)||Buffer.from(raw,'base64url').toString('base64url')!==raw)throw Error('Código de convite inválido.');
+ let x;try{x=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.from(raw,'base64url')));}catch{throw Error('Código de convite inválido.');}
+ if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='expiresAt,groupId,host,inviteId,key,port,version'||x.version!==1||!uuid(x.groupId)||!uuid(x.inviteId)||!keyValid(x.key)||!validHost(x.host)||!Number.isInteger(x.port)||x.port<1||x.port>65535||!Number.isSafeInteger(x.expiresAt)||x.expiresAt<=now||x.expiresAt>now+24*60*60*1000)throw Error('Convite inválido ou expirado.');
+ return x;
+}
+function validSession(socket){return socket.getProtocol()==='TLSv1.2'&&socket.getCipher()?.name===CIPHER&&!socket.isSessionReused();}
+function createHost({lookup,onSecure,onError=()=>{}}){const auth=new WeakMap();const server=tls.createServer({...TLS_OPTIONS,pskCallback:(socket,identity)=>{const record=lookup(identity);if(!record)return null;auth.set(socket,record);return record.key;}},socket=>{const record=auth.get(socket);if(!record||!validSession(socket)){socket.destroy();return;}onSecure(socket,record);});server.maxConnections=16;server.on('resumeSession',(_id,cb)=>cb(null,null));server.on('newSession',(_id,_data,cb)=>cb());server.on('tlsClientError',()=>{});server.on('error',onError);return server;}
+async function connect({host,port,identity,key}){return new Promise((resolve,reject)=>{let settled=false;const s=tls.connect({...TLS_OPTIONS,host,port,pskCallback:()=>({identity,psk:key}),checkServerIdentity:()=>undefined});const timer=setTimeout(()=>fail(),8000);function fail(){if(settled)return;settled=true;clearTimeout(timer);s.destroy();reject(Error('Não foi possível autenticar uma conexão direta. Confira o convite, a rede e o anfitrião.'));}s.once('error',fail);s.once('close',fail);s.once('secureConnect',()=>{if(!s.authorized||!validSession(s))return fail();if(settled)return;s.setNoDelay(true);settled=true;clearTimeout(timer);resolve(s);});});}
+class Wire {
+ constructor(socket,{onMessage,onClose=()=>{}}){this.socket=socket;this.buffer=Buffer.alloc(0);this.queue=Promise.resolve();this.closed=false;this.windowStart=Date.now();this.count=0;this.pending=0;this.activity=Date.now();socket.on('error',()=>this.close());socket.on('close',()=>{if(this.closed)return;this.closed=true;onClose();});socket.on('data',chunk=>{if(this.closed)return;this.activity=Date.now();if(this.buffer.length+chunk.length>MAX_BUFFER){this.close();return;}this.buffer=Buffer.concat([this.buffer,chunk]);for(;;){const i=this.buffer.indexOf(10);if(i<0){if(this.buffer.length>MAX_FRAME)this.close();break;}if(i>MAX_FRAME){this.close();break;}const line=this.buffer.subarray(0,i);this.buffer=this.buffer.subarray(i+1);if(Date.now()-this.windowStart>=60000){this.windowStart=Date.now();this.count=0;}if(++this.count>180||++this.pending>24){this.close();break;}let message;try{message=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(line));if(!message||typeof message!=='object'||Array.isArray(message))throw Error();}catch{this.close();break;}this.queue=this.queue.then(()=>this.closed?null:onMessage(message)).catch(()=>this.close()).finally(()=>this.pending--);}});}
+ send(message){if(this.closed||this.socket.destroyed)return false;const bytes=Buffer.from(JSON.stringify(message)+'\n');if(bytes.length>MAX_FRAME||this.socket.writableLength+bytes.length>MAX_BUFFER){this.close();return false;}this.socket.write(bytes);return true;}
+ close(){if(!this.socket.destroyed)this.socket.destroy();}
+}
+module.exports={addresses,validHost,makeInvite,parseInvite,uuid,keyValid,randomKey,randomId,createHost,connect,Wire,CIPHER};

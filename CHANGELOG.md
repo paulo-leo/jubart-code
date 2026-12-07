@@ -1,0 +1,16 @@
+# Changelog
+
+## [0.1.0] — Preview
+
+Primeira versão pública do código-fonte do Jubart Code, sob a licença MIT.
+
+- Estúdio desktop Electron com experiências de chat, código, terminal e prévia web.
+- Integrações com clientes de IA locais e provedores configuráveis, orquestração de especialistas, contexto e registros de execução.
+- Projetos, Git, testes, documentação, regras de negócio, design, mobile, Docker e integração opcional com Jubart Infra.
+- Conexões MCP, SSH e colaboração Jubart Teams com controles de escopo.
+- Temas, interface em português, inglês e espanhol, atalhos, busca e editor com abas.
+- Laboratório de aprendizado visual de algoritmos e fundamentos de IA, com depuração, exportação de modelos didáticos e modo Questões.
+- Questões com 72 perguntas, três níveis, rodada de 10 minutos, revisão final, animações e ranking local.
+- Verificação de sintaxe e testes automatizados; instalação por código-fonte. Empacotamento para distribuição e validação em sistemas operacionais reais ainda pendentes.
+
+As capacidades dependem do ambiente, dos clientes instalados, das permissões e das confirmações aplicáveis. Esta é uma versão Preview, não uma promessa de estabilidade de produção.

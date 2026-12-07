@@ -1,0 +1,94 @@
+/* Shared spacing for informational, warning and progress callouts across the
+   studio. Keep a gap from the next card/form without changing the card layout. */
+:root {
+  --callout-space: 12px;
+}
+
+:is(
+  .project-notice,
+  .delivery-alert,
+  .delivery-loading,
+  .native-info,
+  .native-dialog-banner,
+  .jworking,
+  .jlive,
+  .jinstall-loading
+) {
+  margin-block: var(--callout-space);
+}
+
+/* Preserve the containing panel's own padding at its edges. */
+:is(
+  .project-notice,
+  .delivery-alert,
+  .delivery-loading,
+  .native-info,
+  .native-dialog-banner,
+  .jworking,
+  .jlive,
+  .jinstall-loading
+):first-child {
+  margin-block-start: 0;
+}
+
+:is(
+  .project-notice,
+  .delivery-alert,
+  .delivery-loading,
+  .native-info,
+  .native-dialog-banner,
+  .jworking,
+  .jlive,
+  .jinstall-loading
+):last-child {
+  margin-block-end: 0;
+}
+
+/* The installer sets a paragraph margin for explanatory copy. Notices need
+   the shared spacing rather than that smaller typography margin. */
+.jinstaller .jpanel > p.project-notice {
+  margin-block: var(--callout-space);
+}
+
+.jinstaller .jpanel > p.project-notice:last-child {
+  margin-block-end: 0;
+}
+
+/* These top-level flex layouts already provide the spacing with gap. */
+.jubart-infra-page > :is(.project-notice, .jworking, .jlive, .jinstall-loading),
+.project-dashboard > :is(.project-notice, .native-info) {
+  margin-block: 0;
+}
+
+/* Short guidance in forms should not be flush against the next input/list. */
+.modal .modal-note {
+  margin-block: 8px;
+}
+
+.modal .modal-note:first-child {
+  margin-block-start: 0;
+}
+
+.modal .modal-note:last-child {
+  margin-block-end: 0;
+}
+
+.language-settings-card{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.language-settings-copy{flex:1;min-width:200px}
+.language-settings-copy p{margin:6px 0 0}
+.language-settings-card select{min-width:180px;max-width:100%;padding:8px 12px;border:1px solid var(--line-hover);border-radius:7px;color:var(--text);background:var(--bg)}
+
+.image-attachment-dialog{width:min(450px,100%);display:flex;flex-direction:column;gap:13px}
+.image-confirm-head,.image-confirm-file{display:flex;align-items:center;gap:12px;min-width:0}
+.image-confirm-head>img{width:40px;height:40px;border-radius:10px;flex:none}
+.image-confirm-head h2{font-size:16px;margin-bottom:4px}.image-confirm-head p,.image-attachment-dialog>p{font-size:12px;line-height:1.6}
+.image-confirm-file{background:var(--bg);padding:9px;border:1px solid var(--line);border-radius:8px}
+.image-confirm-preview{width:70px;height:48px;flex:none;display:grid;place-items:center;border-radius:5px;background:var(--surface2);overflow:hidden;color:var(--accent)}
+.image-confirm-preview img{width:100%;height:100%;object-fit:contain}.image-confirm-file-info{min-width:0;flex:1;display:grid;gap:4px}.image-confirm-file-info small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.image-confirm-preference{display:flex;align-items:flex-start;gap:9px;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--accent-bg);cursor:pointer}
+.image-confirm-preference input{margin:3px 0 0;flex:none}.image-confirm-preference strong,.image-confirm-preference small{display:block;font-size:12px}.image-confirm-preference small{font-size:11px;line-height:1.45;margin-top:4px}
+.image-attachment-dialog .modal-footer{margin-top:2px}
+.confirmation-settings-card{margin-top:12px;display:grid;gap:12px}
+.confirmation-settings-head{display:flex;gap:10px;align-items:flex-start}.confirmation-settings-head>svg{color:var(--accent);margin-top:2px}.confirmation-settings-head p{margin:4px 0 0}
+.confirmation-setting-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.confirmation-setting-row>div{min-width:0;display:grid;gap:5px}.confirmation-setting-row small{line-height:1.45;font-size:11px}.confirmation-setting-row .sidebar-toggle{flex:none}

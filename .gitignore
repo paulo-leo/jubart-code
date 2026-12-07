@@ -1,0 +1,22 @@
+node_modules/
+dist/
+out/
+release/
+*.log
+.env
+.env.*
+credentials.json
+workspace.json
+.DS_Store
+Thumbs.db
+
+# Local credentials and machine-specific artifacts
+.npmrc
+.netrc
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+*.vsix
+userData/

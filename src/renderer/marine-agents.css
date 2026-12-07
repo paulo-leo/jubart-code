@@ -1,0 +1,129 @@
+/* Marine agent identity. Live animation is driven by recorded stage state,
+   not by the presence of a configured model or an old conversation. */
+.marine-avatar{--animal-color:#64c8ef;--agent-tone:var(--muted);position:relative;display:inline-grid;place-items:center;width:38px;height:38px;flex:0 0 38px;vertical-align:middle;isolation:isolate}
+.marine-avatar.marine-small{width:30px;height:30px;flex-basis:30px}
+.marine-pool{display:grid;place-items:center;width:100%;height:100%;position:relative;border:1px solid color-mix(in srgb,var(--animal-color) 30%,var(--line));border-radius:12px;background:radial-gradient(circle at 30% 22%,color-mix(in srgb,var(--animal-color) 20%,var(--surface2)),color-mix(in srgb,var(--animal-color) 5%,var(--bg)) 75%);overflow:hidden}
+.marine-small .marine-pool{border-radius:9px}
+.marine-pool:before,.marine-pool:after{content:'';position:absolute;inset:auto -12% -26% -12%;height:54%;border-radius:50% 50% 0 0;border-top:1px solid color-mix(in srgb,var(--animal-color) 28%,transparent);background:color-mix(in srgb,var(--animal-color) 10%,transparent);transform:rotate(-8deg)}
+.marine-pool:after{inset:auto -15% -31% -10%;transform:rotate(12deg);background:color-mix(in srgb,var(--animal-color) 5%,transparent)}
+.marine-animal{display:grid;place-items:center;width:79%;height:79%;position:relative;z-index:2;transform-origin:50% 65%;filter:drop-shadow(0 2px 3px #12303c36)}
+.marine-animal-image,.marine-avatar .marine-animal-svg{width:100%;height:100%;object-fit:contain;display:block;max-width:100%;max-height:100%}
+.marine-whale .marine-animal{width:81%;height:81%}
+.marine-orbit{position:absolute;inset:2px;border:1px solid color-mix(in srgb,var(--animal-color) 18%,transparent);border-radius:9px;opacity:0}
+.marine-bubble{position:absolute;width:4px;height:4px;border:1px solid color-mix(in srgb,var(--animal-color) 70%,white);border-radius:50%;opacity:0;z-index:1;bottom:5px;right:6px}
+.marine-bubble.bubble-b{right:11px;width:3px;height:3px}.marine-bubble.bubble-c{left:6px;width:3px;height:3px}
+.marine-state-mark{position:absolute;display:grid;place-items:center;bottom:-1px;right:-2px;width:14px;height:14px;border:1px solid var(--surface);border-radius:50%;background:var(--agent-tone);color:var(--bg);z-index:3;box-shadow:0 1px 4px #0002}
+.marine-state-mark svg,.marine-avatar.marine-small .marine-state-mark svg{width:9px;height:9px;stroke-width:2.4}
+.marine-small .marine-state-mark{width:12px;height:12px}
+.marine-state-dot{width:5px;height:5px;border-radius:50%;background:var(--bg)}
+.marine-running,.marine-preparing,.marine-pausing{--agent-tone:var(--accent)}
+.marine-complete{--agent-tone:var(--good)}
+.marine-queued,.marine-paused{--agent-tone:var(--warn)}
+.marine-error,.marine-cancelled,.marine-interrupted{--agent-tone:var(--bad)}
+.marine-running .marine-animal,.marine-preparing .marine-animal,.marine-pausing .marine-animal{animation:marine-swim 2.1s ease-in-out infinite;animation-delay:var(--marine-phase,0ms)}
+.marine-running .marine-orbit,.marine-preparing .marine-orbit,.marine-pausing .marine-orbit{animation:marine-wave 2.5s ease-out infinite;animation-delay:var(--marine-phase,0ms)}
+.marine-running .marine-bubble,.marine-preparing .marine-bubble,.marine-pausing .marine-bubble{animation:marine-rise 2.7s ease-in infinite;animation-delay:var(--marine-phase,0ms)}
+.marine-running .bubble-b,.marine-preparing .bubble-b,.marine-pausing .bubble-b{animation-delay:calc(var(--marine-phase,0ms) - 900ms)}
+.marine-running .bubble-c,.marine-preparing .bubble-c,.marine-pausing .bubble-c{animation-delay:calc(var(--marine-phase,0ms) - 1700ms)}
+.marine-idle .marine-animal,.marine-complete .marine-animal{animation:marine-rest 5s ease-in-out infinite;animation-delay:var(--marine-phase,0ms)}
+.marine-queued .marine-orbit{animation:marine-wait 4s ease-in-out infinite;animation-delay:var(--marine-phase,0ms)}
+.marine-paused .marine-animal{opacity:.76}
+.marine-error .marine-animal,.marine-cancelled .marine-animal,.marine-interrupted .marine-animal{filter:saturate(.65)}
+@keyframes marine-swim{0%,100%{transform:translate(-1px,1px) rotate(-5deg)}50%{transform:translate(2px,-3px) rotate(5deg)}}
+@keyframes marine-rest{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-1px) rotate(2deg)}}
+@keyframes marine-wave{0%{transform:scale(.72);opacity:.65}90%,100%{transform:scale(1.22);opacity:0}}
+@keyframes marine-rise{0%{transform:translate(0,2px) scale(.6);opacity:0}20%{opacity:.8}75%{opacity:.65}100%{transform:translate(2px,-26px) scale(1.1);opacity:0}}
+@keyframes marine-wait{0%,100%{opacity:.15}50%{opacity:.65}}
+/* Compact execution history: title, crew and controls share one row. */
+.marine-run-list{display:flex;flex-direction:column;gap:7px;container-type:inline-size}
+.marine-run-row{display:grid;grid-template-columns:minmax(175px,.98fr) minmax(170px,1.7fr) auto;gap:14px;align-items:center;padding:9px 11px;background:var(--surface);border:1px solid var(--line-hover);border-radius:9px;min-width:0;position:relative;transition:border-color .16s}
+.marine-run-row:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line-hover))}
+.marine-run-active{box-shadow:inset 2px 0 var(--accent)}.marine-run-queued,.marine-run-paused{box-shadow:inset 2px 0 var(--warn)}
+.marine-run-heading{display:flex;flex-direction:column;gap:4px;min-width:0}.marine-run-heading>strong{font-size:13px;line-height:1.3;font-weight:650}
+.marine-run-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;font-size:10px;color:var(--muted)}
+.marine-run-meta .badge{padding:2px 6px;font-size:9px;line-height:1.35}
+.marine-run-meta>span:first-child{min-width:0;max-width:100%}
+.marine-run-stages{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.marine-stage{--agent-tone:var(--muted);display:flex;align-items:center;gap:7px;padding:4px 7px 4px 4px;flex:0 1 auto;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.marine-stage-text{display:flex;flex-direction:column;gap:2px;min-width:0}.marine-stage-text strong{font-size:11px;font-weight:650;line-height:1.3;color:var(--text);max-width:160px}
+.marine-stage-meta{display:flex;align-items:center;gap:4px;min-width:0;color:var(--muted);font-size:10px;line-height:1.25;white-space:nowrap}
+.marine-stage-meta .truncate{max-width:98px}.marine-meta-divider{width:3px;height:3px;flex:none;border-radius:50%;background:var(--muted);opacity:.6}
+.marine-stage-state{color:var(--agent-tone);font-size:10px;flex:none}
+.marine-stage-running,.marine-stage-preparing,.marine-stage-pausing{border-color:color-mix(in srgb,var(--accent) 48%,var(--line));background:color-mix(in srgb,var(--accent) 5%,var(--bg))}
+.marine-stage-complete{border-color:color-mix(in srgb,var(--good) 22%,var(--line))}
+.marine-stage-error,.marine-stage-interrupted,.marine-stage-cancelled{border-color:color-mix(in srgb,var(--bad) 32%,var(--line))}
+.marine-run-arrow{display:grid;place-items:center;color:var(--faint);width:12px;flex:none}.marine-run-arrow svg{width:12px;height:12px}
+.marine-no-stage{font-size:11px;color:var(--muted)}
+.marine-run-row .project-run-controls{justify-content:flex-end;gap:6px;margin:0;max-width:300px}
+.marine-pipeline-icon{position:relative;display:grid;place-items:center;flex:none;margin-right:2px}.marine-pipeline-number{position:absolute;right:-5px;top:-3px;font:700 9px/1 var(--mono);padding:3px 4px;border:1px solid var(--line-hover);border-radius:5px;background:var(--surface2);color:var(--text)}
+.marine-flow-identity{display:flex;align-items:center;gap:6px}.marine-provider-mark{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:var(--surface2);border:1px solid var(--line);overflow:hidden}.marine-provider-mark img{width:15px;height:15px;object-fit:contain}.marine-provider-mark .brand-dark{display:block}.marine-provider-mark .brand-light{display:none}
+:root[data-color-scheme=light] .marine-provider-mark .brand-dark{display:none}:root[data-color-scheme=light] .marine-provider-mark .brand-light{display:block}
+.marine-provider-mark .brand-initials{font-size:9px;color:var(--text)}
+@media(prefers-reduced-motion:reduce){.marine-avatar *{animation:none!important}}
+.marine-stage-running,.marine-stage-preparing,.marine-stage-pausing{--agent-tone:var(--accent)}.marine-stage-complete{--agent-tone:var(--good)}.marine-stage-queued,.marine-stage-paused{--agent-tone:var(--warn)}.marine-stage-error,.marine-stage-cancelled,.marine-stage-interrupted{--agent-tone:var(--bad)}
+
+.pipeline-list+.modal-note{margin-top:9px}
+
+/* A single execution ledger, rather than cards nested inside cards.
+   Each column has a stable visual rhythm even with one short agent name. */
+.marine-run-list:has(.marine-run-row){--run-columns:minmax(165px,1.08fr) minmax(190px,1.4fr) minmax(106px,.52fr) minmax(170px,222px);gap:0;border:1px solid var(--line-hover);background:var(--surface);border-radius:10px;overflow:hidden}
+.marine-run-columns,.marine-run-row{display:grid;grid-template-columns:var(--run-columns);column-gap:16px;align-items:center;min-width:0}
+.marine-run-columns{padding:9px 14px;background:color-mix(in srgb,var(--bg) 45%,var(--surface));border-bottom:1px solid var(--line);color:var(--muted);font-size:9px;text-transform:uppercase;font-weight:700;letter-spacing:.75px}
+.marine-run-columns>span:last-child{text-align:right}
+.marine-run-row{border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:0;padding:10px 14px;min-height:64px;transition:background .15s}
+.marine-run-row:last-child{border-bottom:0}
+.marine-run-row:hover{background:color-mix(in srgb,var(--accent) 3%,var(--surface))}
+.marine-run-active{box-shadow:inset 2px 0 var(--accent)}
+.marine-run-queued,.marine-run-paused{box-shadow:inset 2px 0 var(--warn)}
+.marine-run-heading{gap:4px}.marine-run-heading>strong{font-size:13px;letter-spacing:-.06px}
+.marine-run-meta{gap:6px;font-size:11px;flex-wrap:nowrap;line-height:1.35}
+.marine-run-meta>.truncate{flex:0 1 auto}.marine-run-date{white-space:nowrap;flex:none}
+.marine-run-stages{gap:6px 10px;align-items:center}
+.marine-run-row .marine-stage-inline{background:transparent;border:0;border-radius:0;padding:0;gap:8px;min-height:36px}
+.marine-run-row .marine-stage-inline .marine-avatar{width:34px;height:34px;flex-basis:34px}
+.marine-run-row .marine-stage-inline .marine-pool{border-color:color-mix(in srgb,var(--animal-color) 15%,transparent);border-radius:9px;background:radial-gradient(circle at 30% 22%,color-mix(in srgb,var(--animal-color) 14%,var(--surface2)),var(--surface) 90%)}
+.marine-run-row .marine-stage-inline .marine-state-mark{width:12px;height:12px}
+.marine-run-row .marine-stage-inline .marine-stage-text strong{font-size:12px;max-width:175px;font-weight:620}
+.marine-run-row .marine-stage-inline .marine-stage-meta{font-size:11px;line-height:1.4}
+.marine-run-row .marine-stage-inline .marine-stage-state{font-size:10px}
+.marine-run-row .marine-run-arrow{color:var(--faint);width:10px}
+.marine-run-multi .marine-run-stages{row-gap:8px}
+.marine-run-status{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.marine-execution-state{--execution-tone:var(--muted);display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--execution-tone);font-weight:600;white-space:nowrap}
+.marine-execution-complete{--execution-tone:var(--good)}.marine-execution-running,.marine-execution-pausing,.marine-execution-preparing{--execution-tone:var(--accent)}
+.marine-execution-queued,.marine-execution-paused{--execution-tone:var(--warn)}.marine-execution-error,.marine-execution-cancelled,.marine-execution-interrupted{--execution-tone:var(--bad)}
+.marine-execution-dot{height:6px;width:6px;flex:none;border-radius:50%;background:currentColor}
+.marine-execution-running .marine-execution-dot,.marine-execution-pausing .marine-execution-dot{animation:marine-ledger-pulse 1.8s ease-out infinite}
+@keyframes marine-ledger-pulse{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,currentColor 17%,transparent)}50%{box-shadow:0 0 0 5px transparent}}
+.marine-execution-mode{color:var(--muted);font-size:10px;line-height:1.4;margin-left:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marine-run-row .project-run-controls{max-width:none;justify-content:flex-end;gap:4px}
+.marine-run-row .project-run-controls .btn:not(.primary){background:transparent;border-color:transparent;color:var(--muted)}
+.marine-run-row .project-run-controls .btn:not(.primary):hover:not(:disabled){background:var(--surface2);border-color:var(--line);color:var(--text)}
+.marine-run-row .project-run-controls .btn:last-child:not(.primary){border-color:var(--line);color:var(--text)}
+@container (max-width:850px){.marine-run-list{--run-columns:minmax(0,1fr) minmax(106px,auto)}.marine-run-columns{display:none}.marine-run-row{grid-template-columns:minmax(0,1fr) minmax(106px,auto);gap:8px 12px;padding:10px 12px}.marine-run-heading{grid-row:1;grid-column:1}.marine-run-status{grid-row:1;grid-column:2;justify-self:end}.marine-run-stages{grid-row:2;grid-column:1}.marine-run-row .project-run-controls{grid-row:2;grid-column:2}.marine-run-multi .marine-run-stages{grid-column:1/-1;grid-row:2}.marine-run-multi .project-run-controls{grid-row:3;grid-column:1/-1;justify-content:flex-start}}
+@container (max-width:490px){.marine-run-row{grid-template-columns:minmax(0,1fr) auto;gap:7px}.marine-run-row .marine-run-stages{grid-column:1/-1;grid-row:2}.marine-run-row .project-run-controls{grid-column:1/-1;grid-row:3;justify-content:flex-end}.marine-run-row .marine-stage-meta .truncate{max-width:85px}.marine-run-arrow{display:none}}
+@media(prefers-reduced-motion:reduce){.marine-execution-dot{animation:none!important}}
+
+/* The conversation and agents column open the recorded team without changing the ledger height. */
+.marine-run-detail-trigger{background:none;border:0;color:inherit;min-width:0;text-align:left;white-space:normal;padding:0;border-radius:6px;cursor:pointer}
+.marine-run-detail-trigger:hover .marine-stage-text strong,.marine-run-detail-trigger:hover>strong{color:var(--accent)}
+.marine-run-heading.marine-run-detail-trigger{align-items:flex-start}
+.marine-run-heading.marine-run-detail-trigger>strong{max-width:100%}
+.marine-run-detail-chevron{margin-left:auto;color:var(--muted);display:grid;place-items:center;flex:none;width:15px;transition:transform .15s,color .15s}
+.marine-run-detail-chevron .ui-icon{width:13px;height:13px}
+.marine-run-detail-trigger:hover .marine-run-detail-chevron{color:var(--accent);transform:translateX(2px)}
+.run-specialist-details,.run-summary-content{display:grid;gap:14px;min-width:0}
+.run-specialist-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.run-specialist-meta>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.run-specialist-group{display:grid;gap:7px}
+.run-specialist-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.run-specialist-group-title h3{font-size:12px;font-weight:650}
+.run-specialist-list{border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.run-specialist-row{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:0;border-bottom:1px solid var(--line)}
+.run-specialist-row:last-child{border-bottom:0}
+.run-specialist-number{font:10px var(--mono);color:var(--muted);flex:none}
+.run-specialist-identity{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.run-specialist-identity strong{font-size:12px}.run-specialist-identity span,.run-specialist-identity small,.run-specialist-status small{font-size:10px}
+.run-specialist-status{display:grid;justify-items:end;gap:4px;flex:none;text-align:right}
+.run-specialist-note{font-size:11px;line-height:1.5}
+@media(max-width:520px){.run-specialist-row{flex-wrap:wrap}.run-specialist-status{width:100%;justify-items:start;padding-left:62px}}

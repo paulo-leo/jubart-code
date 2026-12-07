@@ -1,0 +1,247 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const policy=require('../src/core/agent-policy.cjs'),auto=require('../src/core/auto-local.cjs'),projects=require('../src/core/projects.cjs'),{Engine}=require('../src/core/engine.cjs'),{Store}=require('../src/core/store.cjs'),{StaticPreviews}=require('../src/core/web-delivery.cjs');
+const fence=String.fromCharCode(96).repeat(3),block=(name,v)=>fence+name+'\n'+JSON.stringify(v)+'\n'+fence;
+async function fixture(fn){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'jubart-auto-local-test-')),p=await projects.createProject(dir,'fixture'),store=new Store(path.join(dir,'store')),previews=new StaticPreviews();await store.load();store.data.projects.push(p);store.data.providers.push({id:'p',name:'fixture',kind:'openai',model:'fixture'});const t={id:'t',projectId:p.id,title:'Nova conversa',context:[],messages:[]};store.data.threads.push(t);try{await fn({p,store,t,previews});}finally{previews.dispose();await fs.rm(dir,{recursive:true,force:true});}}
+async function wait(store,id){for(let n=0;n<150;n++){if(store.data.runs.find(r=>r.id===id)?.state==='complete')return;await new Promise(r=>setTimeout(r,20));}throw Error('timeout');}
+test('automatic scope is not silently inherited from a legacy auto setting or override',()=>{assert.equal(policy.effective({agentPolicy:{mode:'auto'}},{}).autoLocal,false);assert.equal(policy.effective({agentPolicy:{mode:'auto',autoLocal:true}},{agentMode:'auto'}).autoLocal,false);assert.equal(policy.effective({agentPolicy:{mode:'auto',autoLocal:true}},{agentMode:'confirm'}).autoLocal,false);assert.equal(policy.effective({}, {agentMode:'auto',agentAutoLocal:true}).autoLocal,true);});
+test('authorized static web creation writes new files, records absent manifest, preserves proposed files after followup and verifies HTTP',()=>fixture(async({p,store,t,previews})=>{store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true});let calls=0;const e=new Engine({store,openStaticPreview:(key,p,b)=>previews.start(key,p,b),run:async(_pr,_k,m)=>{if(++calls===1)return 'Proposta.\n'+block('jubart-files',[{path:'index.html',content:'<!doctype html><h1>Fixture</h1>'}])+'\n'+block('jubart-actions',[{kind:'read_file',path:'package.json',reason:'Confirmar manifesto'}]);assert.match(m.at(-1).content,/Arquivo não encontrado/);return 'Página preparada.';}});const {runId}=await e.send({threadId:t.id,prompt:'Crie uma landing page',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.equal(m.actions[0].state,'unavailable');assert.equal(m.actions[0].automatic,true);assert.equal(m.proposals[0].state,'applied');assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/Fixture/);assert.equal(m.webDelivery.state,'complete');assert.equal((await fetch(previews.public()[m.id].url)).status,200);assert.equal(calls,2);e.dispose();}));
+test('existing files, non-web requests, remote projects and disabled scope are never automatically written',()=>fixture(async({p,store,t})=>{await fs.writeFile(path.join(p.directory,'index.html'),'original');const proposals=await projects.prepare(p,[{path:'index.html',content:'new'}]);const ctx=policy.normalize({mode:'auto',autoLocal:true});assert.equal(auto.canCreate(ctx,p,'Crie uma landing page',proposals),false);const newFiles=await projects.prepare(p,[{path:'new.html',content:'new'}]);assert.equal(auto.canCreate(ctx,p,'Explique a landing page',newFiles),false);assert.equal(auto.canCreate(ctx,{...p,location:'ssh'},'Crie uma landing page',newFiles),false);assert.equal(auto.canCreate(ctx,p,'Não crie uma landing page',newFiles),false);assert.equal(auto.canRead({kind:'read_file',path:'unselected.js'},ctx,p,t),false);assert.equal(auto.canRead({kind:'read_file',path:'package.json'},ctx,p,t),true);}));
+test('manifest shares only transient non-sensitive context; build and test remain review after auto file creation',()=>fixture(async({p,store,t})=>{store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true});await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'node build.js',test:'node test.js'}}));let calls=0;const e=new Engine({store,run:async(_pr,_k,m)=>{if(++calls===1)return 'Consulta.\n'+block('jubart-actions',[{kind:'read_file',path:'package.json',reason:'Ver scripts'},{kind:'build',reason:'Validar build'}]);assert.match(m.at(-1).content,/node build.js/);return 'Preparado.\n'+block('jubart-files',[{path:'index.html',content:'<h1>fixture</h1>'}]);}});const {runId}=await e.send({threadId:t.id,prompt:'Crie uma landing page',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.equal(m.actions.find(a=>a.kind==='read_file').state,'complete');assert.doesNotMatch(m.actions.find(a=>a.kind==='read_file').output,/node build.js/);assert.equal(m.actions.find(a=>a.kind==='build').state,'review');assert.equal(m.proposals[0].state,'applied');e.dispose();}));
+test('npm dependency installation is a fixed reviewed task; never auto-executes lifecycle scripts',()=>fixture(async({p})=>{const {taskInfo,runTask}=require('../src/core/tasks.cjs');await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({dependencies:{react:'^19.0.0'},scripts:{build:'vite build'}}));const task=await taskInfo(p,'dependencies');assert.deepEqual(task.args,['install','--ignore-scripts','--no-audit','--no-fund']);let calls=0;assert.equal((await runTask(p,'dependencies',{confirm:async()=>false,resolve:async()=>'/fixture/npm',run:async()=>{calls++;return {stdout:''};}})).state,'cancelled');assert.equal(calls,0);await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({dependencies:{other:'file:../other'}}));await assert.rejects(taskInfo(p,'dependencies'),/externas ou locais/);}));
+test('project-wide scope creates new source files for explicit non-web requests and verifies actual directory/hash',()=>fixture(async({p,store,t})=>{store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project'});let modelInput;const e=new Engine({store,run:async(_p,_k,m)=>{modelInput=m.at(-1).content;return 'Código preparado.\n'+block('jubart-files',[{path:'src/example.py',content:'def example():\n    return 42\n'},{path:'config.json',content:'{"enabled": true}'}]);}});const {runId}=await e.send({threadId:t.id,prompt:'Crie um módulo Python com um arquivo de configuração',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.ok(m.proposals.every(x=>x.state==='applied'));assert.equal(m.projectWork.directory,p.directory);assert.ok(m.projectWork.checks.every(x=>x.state==='complete'&&x.hash));assert.match(modelInput,/projectRoot/);assert.equal(m.webDelivery,undefined);assert.equal(await fs.readFile(path.join(p.directory,'src','example.py'),'utf8'),'def example():\n    return 42\n');e.dispose();}));
+test('location questions show the real project root and the prior proposal status, without applying historical proposals',()=>fixture(async({p,store,t})=>{t.messages.push({id:'prev',role:'assistant',text:'Proposta anterior',proposals:[{path:'old.html',state:'review'}]});let messages;const e=new Engine({store,run:async(_p,_k,m)=>{messages=m;return 'O caminho observado está nos metadados.';}});const {runId}=await e.send({threadId:t.id,prompt:'Em qual pasta está o projeto?',providerId:'p'});await wait(store,runId);assert.equal(t.messages.at(-1).projectWork.directory,p.directory);assert.match(JSON.stringify(messages),/Estado real das propostas/);assert.match(JSON.stringify(messages),/projectRoot/);await assert.rejects(fs.stat(path.join(p.directory,'old.html')),{code:'ENOENT'});e.dispose();}));
+test('multiple distinct file reads and invalid-action repair lead to real presentation edits in the authorized scope',()=>fixture(async({p,store,t,previews})=>{store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old heading</h1><link rel="stylesheet" href="style.css">');await fs.writeFile(path.join(p.directory,'style.css'),'h1{color:black}');let calls=0;const e=new Engine({store,openStaticPreview:(key,p,b)=>previews.start(key,p,b),run:async(_p,_k,m)=>{calls++;if(calls===1)return 'Vou melhorar.\n'+block('jubart-actions',[{kind:'inspect',reason:'A'},{kind:'inspect',reason:'B'}]);if(calls===2){assert.match(m.at(-1).content,/anterior era inválida/);return 'Ler arquivos.\n'+block('jubart-actions',[{kind:'read_file',path:'index.html',reason:'HTML'},{kind:'read_file',path:'style.css',reason:'CSS'}]);}assert.match(m.at(-1).content,/Old heading/);assert.match(m.at(-1).content,/color:black/);return 'Melhoria preparada.\n'+block('jubart-files',[{path:'index.html',content:'<h1>New heading</h1><link rel="stylesheet" href="style.css">'},{path:'style.css',content:'h1{color:purple}'}]);}});const {runId}=await e.send({threadId:t.id,prompt:'achei a landipahge muito simples, melhore ela, deixe mais impactante',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.equal(calls,3);assert.ok(m.actions.every(x=>x.state==='complete'&&x.automatic));assert.ok(m.proposals.every(x=>x.state==='applied'));assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/New heading/);assert.match(await fs.readFile(path.join(p.directory,'style.css'),'utf8'),/purple/);assert.equal(m.projectWork.checks.length,2);assert.equal((await fetch(previews.public()[m.id].url)).status,200);e.dispose();}));
+test('existing presentation edits are not auto-applied when the file changes after being read, or for configuration paths',()=>fixture(async({p,store,t})=>{store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});await fs.writeFile(path.join(p.directory,'index.html'),'original');let calls=0;const e=new Engine({store,run:async()=>{if(++calls===1)return block('jubart-actions',[{kind:'read_file',path:'index.html',reason:'HTML'}]);await fs.writeFile(path.join(p.directory,'index.html'),'human edit');return block('jubart-files',[{path:'index.html',content:'model edit'}]);}});const {runId}=await e.send({threadId:t.id,prompt:'Melhore o layout da página',providerId:'p'});await wait(store,runId);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'human edit');assert.equal(t.messages.at(-1).proposals[0].state,'review');assert.equal(auto.presentationPath('vite.config.js'),false);assert.equal(auto.presentationPath('src/server/api.ts'),false);assert.equal(auto.presentationPath('../outside.html'),false);e.dispose();}));
+test('automatic Git status is a fixed read-only action with actual receipt',()=>fixture(async({p,store,t})=>{const {findLocalProgram}=require('../src/core/git-delivery.cjs'),{execFile}=require('node:child_process'),run=require('node:util').promisify(execFile);const git=await findLocalProgram('git');if(!git)return;await run(git,['init','-b','main'],{cwd:p.directory});store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});let n=0;const e=new Engine({store,run:async(_p,_key,m)=>{if(++n===1)return 'Consultando.';assert.match(m.at(-1).content,/README.md/);return 'Estado consultado.';}});const {runId}=await e.send({threadId:t.id,prompt:'Verifique o git status',providerId:'p'});await wait(store,runId);const a=t.messages.at(-1).actions.find(x=>x.kind==='git');assert.equal(a.state,'complete');assert.equal(a.automatic,true);assert.match(a.output,/README.md/);e.dispose();}));
+test('automatic mode can open an existing static page without asking for another approval or creating files',()=>fixture(async({p,store,t,previews})=>{await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Existing preview</h1>');store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});const e=new Engine({store,openStaticPreview:(key,p,b)=>previews.start(key,p,b),run:async()=> 'Vou conferir a página existente.'});const {runId}=await e.send({threadId:t.id,prompt:'Abra a página no navegador',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.equal(m.webDelivery.state,'complete');assert.equal(m.webDelivery.autoOpen,true);assert.equal(m.proposals.length,0);assert.match(await (await fetch(previews.public()[m.id].url)).text(),/Existing preview/);assert.equal(auto.openIntent('Não abra a página'),false);e.dispose();}));
+
+test('explicit external logo is imported once and existing presentation files are read and edited automatically',()=>fixture(async({p,store,t})=>{
+ const source=path.join(path.dirname(p.directory),'logo original.svg'),svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#123456"/></svg>';
+ await fs.writeFile(source,svg);await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old</h1>');store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ let calls=0;const e=new Engine({store,run:async(_pr,_key,m)=>{calls++;if(calls===1){assert.match(m.at(-1).content,/public\/assets\/logo-original.svg/);assert.equal(await fs.readFile(path.join(p.directory,'public/assets/logo-original.svg'),'utf8'),svg);return block('jubart-actions',[{kind:'read_file',path:'index.html',reason:'Integrar logo'}]);}assert.match(m.at(-1).content,/Old/);return block('jubart-files',[{path:'index.html',content:'<h1>New</h1><img src="public/assets/logo-original.svg" alt="Logo">'}]);}});
+ const {runId}=await e.send({threadId:t.id,prompt:'Use a logo "'+source+'" na página',providerId:'p',externalFromUser:true});await wait(store,runId);
+ const m=t.messages.at(-1);assert.equal(calls,2);assert.equal(m.actions.find(a=>a.kind==='external_reference').imported,true);assert.ok(m.actions.every(a=>a.state==='complete'&&a.automatic));assert.equal(m.proposals[0].state,'applied');assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/logo-original.svg/);assert.equal(await fs.readFile(source,'utf8'),svg);e.dispose();
+}));
+test('external references are limited to direct user paths, protected sources and overwrites are refused',()=>fixture(async({p,store,t})=>{
+ const ext=require('../src/core/external-references.cjs'),dir=path.dirname(p.directory),svg='<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',source=path.join(dir,'logo.svg'),secret=path.join(dir,'.env'),link=path.join(dir,'link.svg');
+ await fs.writeFile(source,svg);await fs.writeFile(secret,'fixture');await fs.symlink(source,link);await fs.mkdir(path.join(p.directory,'public/assets'),{recursive:true});await fs.writeFile(path.join(p.directory,'public/assets/logo.svg'),'human file');
+ assert.equal(ext.references('Use a logo https://example.test/logo.svg').length,0);
+ assert.equal(ext.references('Confira C:\\Users\\Paulo\\logo.svg',{platform:'win32'})[0].copy,false);
+ const result=await ext.processReferences(p,[{source,copy:true},{source:secret,copy:true},{source:link,copy:true}]);assert.equal(result.actions[0].state,'complete');assert.match(result.actions[0].path,/logo-[a-f0-9]+.svg$/);assert.equal(result.actions[1].state,'unavailable');assert.equal(result.actions[2].state,'unavailable');assert.equal(await fs.readFile(path.join(p.directory,'public/assets/logo.svg'),'utf8'),'human file');
+ const second=await ext.processReferences(p,[{source,copy:true}]);assert.equal(second.actions[0].imported,false);
+ const active=path.join(dir,'active.svg');await fs.writeFile(active,'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');assert.equal((await ext.processReferences(p,[{source:active,copy:true}])).actions[0].state,'unavailable');
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});const another=path.join(dir,'other.svg');await fs.writeFile(another,svg);
+ const e=new Engine({store,run:async()=> 'Resposta fixture.'});const {runId}=await e.send({threadId:t.id,prompt:'Use a logo '+another,providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'error');assert.equal(t.messages.at(-1).actions.some(a=>a.kind==='external_reference'),false);await assert.rejects(fs.stat(path.join(p.directory,'public/assets/other.svg')),{code:'ENOENT'});e.dispose();
+}));
+
+test('sim continua a tarefa pendente, usa a inspeção anterior e verifica apenas os arquivos conhecidos',()=>fixture(async({p,store,t})=>{
+ const source=path.join(path.dirname(p.directory),'brand.svg'),svg='<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>';
+ await fs.writeFile(source,svg);await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old</h1>');
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ const observedAt=new Date().toISOString(),facts={location:'local',manifests:{},observedAt};
+ t.messages.push({id:'goal',role:'user',text:'Use a logo "'+source+'" na página',at:observedAt},{id:'pending',role:'assistant',text:'Posso aplicar a identidade visual? Preciso consultar o HTML.',at:observedAt,actions:[{kind:'inspect',state:'complete',output:JSON.stringify({facts,paths:[{path:'index.html',type:'file'}],observedAt})},{kind:'read_file',state:'review',path:'index.html'}]});
+ let inspections=0,calls=0;const original=policy.inventory,walk=auto.presentationInventory;policy.inventory=async()=>{inspections++;throw Error('Não repetir inspeção');};auto.presentationInventory=async()=>{throw Error('Não repetir inventário visual');};
+ const e=new Engine({store,run:async(_pr,_key,m)=>{calls++;if(calls===1){assert.match(m.at(-1).content,/Continuação da conversa/);assert.match(m.at(-1).content,/Old/);assert.match(m.at(-1).content,/public\/assets\/brand.svg/);assert.match(m.at(-1).content,/Inspeção anterior/);return block('jubart-actions',[{kind:'inspect',reason:'Verificar estrutura'},{kind:'read_file',path:'index.html',reason:'Ler HTML'}]);}return block('jubart-files',[{path:'index.html',content:'<h1>New</h1><img src="public/assets/brand.svg">'}]);}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'sim',providerId:'p',externalFromUser:true});await wait(store,runId);const m=t.messages.at(-1);assert.equal(inspections,0);assert.equal(m.actions.find(a=>a.kind==='inspect')?.reused,true);assert.equal(m.actions.find(a=>a.kind==='read_file')?.reused,true);assert.equal(m.proposals[0]?.state,'applied');assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/brand.svg/);assert.equal(t.messages.at(-2).text,'sim');}finally{e.dispose();policy.inventory=original;auto.presentationInventory=walk;}
+}));
+test('short acknowledgement of a finished task does not repeat writes or inherit assistant-only external paths',()=>fixture(async({p,store,t})=>{
+ const source=path.join(path.dirname(p.directory),'private-logo.svg');await fs.writeFile(source,'<svg xmlns="http://www.w3.org/2000/svg"/>');store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ t.messages.push({id:'goal',role:'user',text:'Melhore a página.'},{id:'done',role:'assistant',text:'Concluído. Outra logo está em '+source,proposals:[{path:'index.html',state:'applied'}]});
+ const e=new Engine({store,run:async()=> 'Tudo certo.'});const {runId}=await e.send({threadId:t.id,prompt:'sim',providerId:'p',externalFromUser:true});await wait(store,runId);assert.ok(!t.messages.at(-1).actions.some(a=>a.kind==='external_reference'));await assert.rejects(fs.stat(path.join(p.directory,'public/assets/private-logo.svg')),{code:'ENOENT'});e.dispose();
+}));
+test('continuação usa importação já concluída sem ler novamente a origem e respeita solicitação de nova inspeção',()=>fixture(async({p,store,t})=>{
+ const c=require('../src/core/conversation-continuity.cjs'),ext=require('../src/core/external-references.cjs'),source=path.join(path.dirname(p.directory),'brand.svg');await fs.writeFile(source,'<svg xmlns="http://www.w3.org/2000/svg"/>');const r=await ext.processReferences(p,[{source,copy:true}]);await fs.unlink(source);const receipt=JSON.parse(r.actions[0].output);assert.equal((await ext.verifyImported(p,receipt)).unchanged,true);
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});t.messages.push({id:'goal',role:'user',text:'Use a logo '+source+' na página'},{id:'pending',role:'assistant',text:'Preciso integrar a logo.',actions:r.actions});
+ const e=new Engine({store,run:async(_p,_k,m)=>{assert.match(m.at(-1).content,/Importação anterior verificada/);return 'Logo disponível.';}});const {runId}=await e.send({threadId:t.id,prompt:'pode continuar',providerId:'p',externalFromUser:true});assert.equal((await waitForTerminal(store,runId)).state,'error');assert.ok(!t.messages.at(-1).actions.some(a=>a.kind==='external_reference'));assert.equal(c.resolve(t,'inspecione novamente').refresh,true);e.dispose();
+}));
+
+async function importedLogo({p,t},options={}){
+ const ext=require('../src/core/external-references.cjs'),source=path.join(path.dirname(p.directory),'icon.svg');
+ await fs.writeFile(source,'<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>');
+ const {content,...receipt}=await ext.inspectReference(p,{source,copy:true});
+ t.context.push({id:'logo',kind:'design',name:'Arquivo importado · '+receipt.destination,text:JSON.stringify(receipt)});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old page</h1>');
+ t.messages.push({id:'goal',role:'user',text:options.goal||'Integre a logo na landing page e preserve o layout.'},{id:'pending',role:'assistant',text:options.reply||'Preciso da logo para continuar.'});
+ return receipt;
+}
+async function waitForTerminal(store,id){for(let n=0;n<200;n++){const r=store.data.runs.find(r=>r.id===id);if(['complete','error','cancelled'].includes(r?.state))return r;await new Promise(r=>setTimeout(r,20));}throw Error('timeout');}
+test('imported logo acknowledgment resumes the visual edit, repairs invalid actions and verifies actual writes',()=>fixture(async f=>{
+ const {p,store,t}=f,r=await importedLogo(f);store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ const phases=[],e=new Engine({store,onProgress:()=>phases.push(t.messages.at(-1)?.activity?.events?.at(-1)?.phase),run:async(_pr,_key,m)=>{
+  if(++calls===1){assert.match(m.at(-1).content,/Old page/);assert.match(m.at(-1).content,/Referência importada verificada/);assert.match(m.at(-1).content,/public\/assets\/icon.svg/);return 'Vou integrar a logo.\n'+block('jubart-actions',[{kind:'unsupported',reason:'fixture'}]);}
+  assert.match(m.at(-1).content,/solicitação anterior era inválida/);
+  return 'Logo integrada.\n'+block('jubart-files',[{path:'index.html',content:'<h1>Old page</h1><img src="'+r.destination+'">'}]);
+ }});let calls=0;
+ try{const {runId}=await e.send({threadId:t.id,prompt:'a logo é essa',providerId:'p',externalFromUser:true});const run=await waitForTerminal(store,runId),m=t.messages.at(-1);assert.equal(run.state,'complete');assert.equal(calls,2);assert.equal(m.proposals[0].state,'applied');assert.ok(m.projectWork.checks.every(c=>c.state==='complete'));assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/public\/assets\/icon.svg/);assert.ok(!m.actions.some(a=>a.kind==='external_reference'));for(const phase of ['resume_asset','repair_actions','apply_files','verify_files','complete'])assert.ok(m.activity.events.some(x=>x.phase===phase),phase);assert.ok(phases.includes('resume_asset'));assert.equal(m.pending,false);}finally{e.dispose();}
+}));
+test('a promise without delivered edits is not a successful automatic continuation',()=>fixture(async f=>{
+ const {p,t,store}=f;await importedLogo(f,{reply:'Vou utilizar a logo. Solicitação de ação inválida.'});store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ let calls=0;const e=new Engine({store,run:async()=>{calls++;return 'Vou continuar.';}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'essa é a logo',providerId:'p'});const run=await waitForTerminal(store,runId);assert.equal(run.state,'error');assert.ok(calls>=2&&calls<=5);assert.equal(t.messages.at(-1).error,true);assert.match(t.messages.at(-1).text,/não foi concluída/);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'<h1>Old page</h1>');}finally{e.dispose();}
+}));
+test('asset acknowledgment requires an unchanged receipt and an unfinished visual user goal',()=>fixture(async f=>{
+ const {p,t}=f,c=require('../src/core/conversation-continuity.cjs'),r=await importedLogo(f);
+ const verified=await c.verifiedAsset(t,p,'a logo é essa');assert.ok(verified);assert.equal(c.resolve(t,'a logo é essa',{asset:verified}).active,true);assert.equal(c.resolve(t,'a logo é essa').active,false);
+ assert.equal(c.resolve({...t,messages:[{role:'user',text:'O que é este projeto?'},{role:'assistant',text:'Preciso de contexto.'}]},'a logo é essa',{asset:verified}).active,false);
+ assert.equal(c.resolve({...t,messages:[t.messages[0],{role:'assistant',text:'Logo integrada.',proposals:[{state:'applied'}]}]},'a logo é essa',{asset:verified}).active,false);
+ assert.equal(await c.verifiedAsset(t,{...p,location:'ssh'},'a logo é essa'),null);
+ await fs.writeFile(path.join(p.directory,r.destination),'changed');assert.equal(await c.verifiedAsset(t,p,'a logo é essa'),null);
+}));
+
+test('status question followed by então faça resumes the actual pending logo goal instead of the status question',()=>fixture(async f=>{
+ const {p,store,t}=f,r=await importedLogo(f,{reply:'Vou integrar a logo. Solicitação de ação inválida; nenhuma ação inválida foi executada.'});store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ t.messages.push({role:'user',text:'a logo é essa'},{role:'assistant',text:'Vou usar a logo. Solicitação de ação inválida; nenhuma ação inválida foi executada.'},{role:'user',text:'foi feita?'},{role:'assistant',text:'Ainda não, falta integrar a logo.'});
+ let calls=0;const e=new Engine({store,run:async(_pr,_key,m)=>{
+  if(++calls===1){assert.match(m.at(-1).content,/Integre a logo na landing page/);assert.match(m.at(-1).content,/Old page/);return block('jubart-actions',[{kind:'unsupported',reason:'fixture'}]);}
+  return 'Integrada.\n'+block('jubart-files',[{path:'index.html',content:'<h1>Old page</h1><img src="'+r.destination+'">'}]);
+ }});
+ try{
+  const status=await e.send({threadId:t.id,prompt:'não entendi se foi feita ou não?',providerId:'p'});assert.equal((await waitForTerminal(store,status.runId)).state,'complete');assert.equal(calls,0);assert.match(t.messages.at(-1).text,/Não — a alteração ainda não foi aplicada/);assert.match(t.messages.at(-1).text,/A importação não comprova a integração/);
+  const retry=await e.send({threadId:t.id,prompt:'então faça',providerId:'p',externalFromUser:true});assert.equal((await waitForTerminal(store,retry.runId)).state,'complete');assert.equal(calls,2);assert.equal(t.messages.at(-1).proposals[0].state,'applied');assert.match(t.messages.at(-1).text,/Resultado: arquivos gravados e verificados/);assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/public\/assets\/icon.svg/);
+  const done=await e.send({threadId:t.id,prompt:'já fez?',providerId:'p'});await waitForTerminal(store,done.runId);assert.equal(calls,2);assert.match(t.messages.at(-1).text,/Sim — alteração gravada e verificada/);assert.match(t.messages.at(-1).text,/index.html/);
+ }finally{e.dispose();}
+}));
+test('unresolved invalid actions are never reported as complete, even outside the visual edit intent',()=>fixture(async({p,t,store})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ const e=new Engine({store,run:async()=> 'Vou fazer.\n'+block('jubart-actions',[{kind:'unsupported',reason:'fixture'}])});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'então faça',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'error');assert.equal(t.messages.at(-1).error,true);assert.match(t.messages.at(-1).text,/Resultado: ação não concluída/);assert.equal(t.messages.at(-1).activity.events.at(-1).phase,'failed');assert.equal(t.messages.at(-1).proposals.length,0);}finally{e.dispose();}
+}));
+
+test('automatic visual edit preloads only relevant safe files and delivers in one model request',()=>fixture(async({p,t,store})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.mkdir(path.join(p.directory,'src'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,'src','App.jsx'),'export default function App(){return <h1>Before</h1>}');
+ await fs.writeFile(path.join(p.directory,'src','auth.jsx'),'export default function Auth(){return <div>Private internal fixture</div>}');
+ let calls=0;const e=new Engine({store,run:async(_pr,_k,m)=>{calls++;assert.match(m.at(-1).content,/Before/);assert.doesNotMatch(m.at(-1).content,/Private internal fixture/);return 'Atualização.\n'+block('jubart-files',[{path:'src/App.jsx',content:'export default function App(){return <h1>After</h1>}'}]);}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore a interface da página',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete');assert.equal(calls,1);assert.equal(t.messages.at(-1).proposals[0].state,'applied');assert.match(await fs.readFile(path.join(p.directory,'src','App.jsx'),'utf8'),/After/);assert.ok(t.messages.at(-1).actions.some(a=>a.path==='src/App.jsx'&&a.automatic));}finally{e.dispose();}
+}));
+test('a valid, hash-protected edit survives a format-repair response which only summarizes it',()=>fixture(async({p,t,store})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Before</h1>');let calls=0;
+ const e=new Engine({store,run:async(_pr,_k,m)=>{if(++calls===1)return block('jubart-files',[{path:'index.html',content:'<h1>After</h1>'}])+'\n'+block('jubart-actions',[{kind:'unknown',reason:'fixture'}]);assert.match(m.at(-1).content,/ação pedida não existe/);return 'A alteração proposta está pronta.';}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore a interface',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete');assert.equal(calls,2);assert.equal(t.messages.at(-1).proposals[0].state,'applied');assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/After/);}finally{e.dispose();}
+}));
+
+test('legacy automatic conversations automatically apply the requested visual edits, without requiring hidden write flags',()=>fixture(async({p,t,store})=>{
+ // Reproduction of the real stored state: agentMode alone, without the two
+ // local write-consent fields introduced later.
+ t.agentMode='auto';await fs.mkdir(path.join(p.directory,'src','landing'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,'src','landing','JubartLanding.jsx'),'export default function Page(){return <h1>Before</h1>}');
+ await fs.writeFile(path.join(p.directory,'src','landing','JubartLanding.css'),'h1{color:blue}');
+ await fs.writeFile(path.join(p.directory,'src','auth.jsx'),'protected fixture');
+ const pol=policy.effective(store.data.settings,t);
+ assert.equal(pol.autoLocal,false);assert.equal(auto.readEnabled(pol,p),true);assert.equal(auto.canEditScope(pol,p,'Melhore a interface'),true);
+ assert.equal(auto.canRead({kind:'read_file',path:'src/auth.jsx'},pol,p,t),false);
+ assert.equal(auto.canRead({kind:'read_file',path:'src/landing/JubartLanding.jsx'},pol,{...p,location:'ssh'},t),false);
+ let calls=0;const e=new Engine({store,run:async(_pr,_k,m)=>{
+  if(++calls===1)return block('jubart-actions',[{kind:'read_file',path:'src/landing/JubartLanding.jsx',reason:'Integrar logo'},{kind:'read_file',path:'src/landing/JubartLanding.css',reason:'Identidade visual'}]);
+  assert.match(m.at(-1).content,/Before/);assert.match(m.at(-1).content,/color:blue/);
+  return 'Alteração preparada.\n'+block('jubart-files',[{path:'src/landing/JubartLanding.jsx',content:'export default function Page(){return <h1>After</h1>}'}]);
+ }});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore a identidade visual da landing page',providerId:'p'});await waitForTerminal(store,runId);const m=t.messages.at(-1);assert.equal(calls,2);assert.ok(m.actions.filter(a=>a.kind==='read_file').every(a=>a.state==='complete'&&a.automatic));assert.equal(m.proposals[0].state,'applied');assert.match(await fs.readFile(path.join(p.directory,'src','landing','JubartLanding.jsx'),'utf8'),/After/);}finally{e.dispose();}
+}));
+test('path-only logo references, greetings and status queries do not replace an explicit pending visual goal',()=>{
+ const c=require('../src/core/conversation-continuity.cjs'),source=process.platform==='win32'?'C:\\Projects\\logo.svg':'/tmp/logo.svg',goal='Inclua essa logo e a identidade visual da página: '+source;
+ const thread={messages:[{role:'user',id:'g',text:goal},{role:'assistant',text:'Preciso da logo.'},{role:'user',text:'vc pode copiar do caminho'},{role:'assistant',text:'Vou copiar.'},{role:'user',text:'oi'},{role:'assistant',text:'Olá.'},{role:'user',text:'o icoin está neste caminho: '+source},{role:'assistant',text:'Preciso integrar.'},{role:'user',text:source+' a logo é essa'},{role:'assistant',text:'Vou integrar.'},{role:'user',text:'fez?'},{role:'assistant',text:'Ainda não.'},{role:'user',text:'então faça'},{role:'assistant',text:'Ainda não.',actions:[{kind:'read_file',path:'src/landing/JubartLanding.jsx',state:'review'}]}]};
+ const result=c.resolve(thread,'então faça');assert.equal(result.active,true);assert.equal(result.goalId,'g');assert.equal(auto.webEditIntent(result.intent),true);
+ thread.messages.push({role:'user',text:'Explique a arquitetura do banco'},{role:'assistant',text:'Explicação concluída.'});
+ assert.equal(c.resolve(thread,'então faça').active,false);
+});
+
+test('automatic continuation applies unchanged pending visual proposals directly, without another model request or repeated approval',()=>fixture(async({p,t,store})=>{
+ t.agentMode='auto';await fs.mkdir(path.join(p.directory,'src','landing'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,'src','landing','Page.jsx'),'export default function Page(){return <h1>Before</h1>}');
+ await fs.writeFile(path.join(p.directory,'index.html'),'<title>Before</title>');
+ const files=[{path:'src/landing/Page.jsx',content:'export default function Page(){return <h1>After</h1>}'},{path:'src/landing/Brand.css',content:'h1{color:blue}'},{path:'index.html',content:'<title>After</title>'}];
+ const proposals=await projects.prepare(p,files),actions=[];
+ for(const file of proposals.filter(x=>x.exists)){const r=await auto.read(p,file);actions.push({id:'read-'+file.path,kind:'read_file',path:file.path,automatic:true,state:r.state,output:r.output});}
+ t.messages.push({id:'goal',role:'user',text:'Integre a logo na landing page'},{id:'pending',role:'assistant',text:'3 arquivos aguardando revisão.',actions,proposals});
+ let calls=0;const e=new Engine({store,run:async()=>{calls++;throw Error('Não deve chamar novamente o modelo');}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'então faça',providerId:'p',externalFromUser:true});const run=await waitForTerminal(store,runId),m=t.messages.at(-1);assert.equal(run.state,'complete');assert.equal(calls,0);assert.ok(m.proposals.every(x=>x.state==='applied'));assert.ok(t.messages.find(x=>x.id==='pending').proposals.every(x=>x.state==='applied'&&x.appliedByMessageId===m.id));assert.equal(m.projectWork.checks.length,3);assert.ok(m.projectWork.checks.every(x=>x.state==='complete'));assert.match(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),/After/);assert.match(await fs.readFile(path.join(p.directory,'src','landing','Brand.css'),'utf8'),/blue/);}finally{e.dispose();}
+}));
+test('pending visual replay refuses stale or unproved files, unrelated goals, confirmation mode and remote projects',()=>fixture(async({p,t})=>{
+ const c=require('../src/core/conversation-continuity.cjs');await fs.writeFile(path.join(p.directory,'index.html'),'original');
+ const pol=policy.effective({}, {agentMode:'auto'}),proposal=(await projects.prepare(p,[{path:'index.html',content:'proposed'}]))[0],r=await auto.read(p,proposal);
+ t.messages.push({id:'g',role:'user',text:'Melhore o layout da página'},{id:'p',role:'assistant',text:'Pendente.',proposals:[proposal],actions:[{kind:'read_file',path:proposal.path,state:'complete',automatic:true,output:r.output}]});
+ const continued=c.resolve(t,'então faça');assert.ok(await auto.pendingVisualDelivery(pol,p,continued));
+ assert.equal(await auto.pendingVisualDelivery({...pol,mode:'confirm'},p,continued),null);assert.equal(await auto.pendingVisualDelivery(pol,{...p,location:'ssh'},continued),null);assert.equal(await auto.pendingVisualDelivery(pol,p,{...continued,active:false}),null);
+ await fs.writeFile(path.join(p.directory,'index.html'),'human update');assert.equal(await auto.pendingVisualDelivery(pol,p,continued),null);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'human update');
+ await fs.writeFile(path.join(p.directory,'index.html'),'original');t.messages.at(-1).actions=[];assert.equal(await auto.pendingVisualDelivery(pol,p,continued),null);
+}));
+
+test('a manually completed web delivery overrides old review prose and is not executed again',()=>{
+ const c=require('../src/core/conversation-continuity.cjs'),t={messages:[{id:'g',role:'user',text:'Integre a logo na landing page'},{id:'done',role:'assistant',text:'Aguardando revisão. Resultado: edição não aplicada.',proposals:[{path:'index.html',state:'applied'}],actions:[],webDelivery:{state:'complete',steps:[{label:'Aplicar arquivos',state:'complete'},{label:'Testes do projeto',state:'skipped'},{label:'Build do projeto',state:'complete'}]}}]};
+ assert.equal(c.resolve(t,'então faça').active,false);const status=c.executionStatus(c.resolve(t,'fez?'));assert.match(status,/arquivos foram aplicados/);assert.match(status,/Testes do projeto: não executado/);assert.match(status,/Build do projeto: concluído/);
+});
+
+test('visual recovery reads the imported SVG palette and normalizes only in-project references',()=>fixture(async f=>{
+ const {p,store,t}=f;store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ const asset='public/assets/icon.svg';await fs.mkdir(path.join(p.directory,'public/assets'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,asset),'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#12AABB" d="M0 0H24V24Z"/></svg>');
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Before</h1>');await fs.writeFile(path.join(p.directory,'style.css'),'h1{color:#9933ff}');
+ let calls=0;const engine=new Engine({store,run:async(_pr,_key,m)=>{
+  if(++calls===1){assert.match(m.at(-1).content,/12AABB/);return block('jubart-actions',[{kind:'read_file',path:path.join(p.directory,asset),reason:'Ler SVG da marca'}]);}
+  if(calls===2){assert.match(m.at(-1).content,/Referência SVG verificada/);return block('jubart-actions',[{kind:'read_file',path:'./style.css',reason:'Consultar CSS'}]);}
+  if(calls===3)return 'Vou ajustar a paleta.';
+  assert.match(m.at(-1).content,/12AABB/);return block('jubart-files',[{path:'style.css',content:'h1{color:#12AABB}'}]);
+ }});
+ try{const {runId}=await engine.send({threadId:t.id,prompt:'Melhore a identidade visual da página com as cores da logo',providerId:'p'});const run=await waitForTerminal(store,runId);assert.equal(run.state,'complete',t.messages.at(-1).text);assert.equal(calls,4);assert.equal(t.messages.at(-1).proposals[0]?.state,'applied');assert.equal(await fs.readFile(path.join(p.directory,'style.css'),'utf8'),'h1{color:#12AABB}');assert.ok(t.messages.at(-1).actions.some(a=>a.path===asset&&a.state==='complete'));}finally{engine.dispose();}
+}));
+test('SVG recovery is read-only, rejects unsafe references and never escapes the project',()=>fixture(async({p,t,store})=>{
+ const options={visualProject:p,knownPaths:['public/assets/icon.svg']};
+ const readAction=value=>block('jubart-actions',[{kind:'read_file',path:value,reason:'Ler marca'}]);
+ assert.equal(policy.parseActions(readAction('icon.svg'),options).actions[0].path,'public/assets/icon.svg');
+ assert.equal(policy.parseActions(readAction('../icon.svg'),options).issue,'path');
+ assert.equal(policy.parseActions(readAction(path.join(path.dirname(p.directory),'outside.svg')),options).issue,'path');
+ assert.throws(()=>projects.parseProposal(block('jubart-files',[{path:'public/assets/icon.svg',content:'<svg/>'}])));
+ await fs.writeFile(path.join(p.directory,'bad.svg'),'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');assert.equal((await auto.read(p,{path:'bad.svg'})).state,'unavailable');
+ if(process.platform!=='win32'){const outside=path.join(path.dirname(p.directory),'outside.svg');await fs.writeFile(outside,'<svg xmlns="http://www.w3.org/2000/svg"/>');await fs.symlink(outside,path.join(p.directory,'linked.svg'));assert.equal((await auto.read(p,{path:'linked.svg'})).state,'unavailable');}
+ const pol=policy.normalize({mode:'auto',projectContext:true});assert.equal(auto.canRead({kind:'read_file',path:'auth.svg'},pol,p,t,'Melhore a identidade visual'),false);assert.equal(auto.canRead({kind:'read_file',path:'icon.svg'},pol,{...p,location:'ssh'},t,'Melhore a identidade visual'),false);
+}));
+
+test('automatic visual recovery repairs a malformed file proposal without overwriting outside scope',()=>fixture(async({p,t,store})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Before</h1>');
+ let calls=0;const engine=new Engine({store,run:async(_p,_k,m)=>{
+  if(++calls===1)return block('jubart-files',[{path:'../index.html',content:'<h1>Bad</h1>'}]);
+  if(calls===2){assert.match(m.at(-1).content,/proposta de arquivos não passou na validação/);throw Error('ETIMEDOUT');}
+  return block('jubart-files',[{path:'index.html',content:'<h1>After</h1>'}]);
+ }});
+ try{const {runId}=await engine.send({threadId:t.id,prompt:'Melhore o visual da página',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete',t.messages.at(-1).text);assert.equal(calls,3);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'<h1>After</h1>');assert.ok(t.messages.at(-1).projectWork.checks.every(c=>c.state==='complete'));}finally{engine.dispose();}
+}));
+
+test('asking why an action failed explains the previous evidence without model or losing the original goal',()=>fixture(async({p,store,t})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ t.messages.push({id:'goal',role:'user',text:'Melhore o visual da página'},{id:'failure',role:'assistant',text:'Solicitação de ação inválida; nenhuma ação inválida foi executada. O caminho deve ser relativo, permitido e pertencente ao projeto.',error:true,failure:{kind:'action_validation',issue:'path'},actions:[]});
+ let calls=0;const engine=new Engine({store,run:async()=>{calls++;return 'Não deve chamar o modelo.';}});
+ try{const {runId}=await engine.send({threadId:t.id,prompt:'por que falhou?',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete');assert.equal(calls,0);assert.match(t.messages.at(-1).text,/Motivo registrado/);assert.match(t.messages.at(-1).text,/caminho deve ser relativo/);assert.equal(t.messages.at(-1).localExecutionStatus,true);const continued=require('../src/core/conversation-continuity.cjs').resolve(t,'então faça');assert.equal(continued.goal,'Melhore o visual da página');assert.equal(continued.active,true);}finally{engine.dispose();}
+}));
+test('automatic local diagnostic feeds genuine terminal syntax failure to model and applies scoped correction',()=>fixture(async({p,store,t})=>{
+ store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});await fs.mkdir(path.join(p.directory,'src'),{recursive:true});
+ await fs.writeFile(path.join(p.directory,'src/main.js'),'const = ;');
+ // Node executable discovery is independent of any model-controlled path.
+ let calls=0;const engine=new Engine({store,run:async(_p,_k,m)=>{
+  if(++calls===1)return block('jubart-actions',[{kind:'diagnose',check:'syntax',path:'src/main.js',reason:'Diagnosticar sintaxe do arquivo'}]);
+  assert.match(m.at(-1).content,/SyntaxError/);assert.match(m.at(-1).content,/node --check/);
+  if(calls===2)return block('jubart-files',[{path:'src/main.js',content:'const still = ;'}]);
+  assert.match(m.at(-1).content,/sintaxe da proposta falhou/);assert.equal(await fs.readFile(path.join(p.directory,'src/main.js'),'utf8'),'const = ;');
+  return block('jubart-files',[{path:'src/main.js',content:'const valid = true;'}]);
+ }});
+ try{const {runId}=await engine.send({threadId:t.id,prompt:'Corrija o erro na interface da página src/main.js',providerId:'p'});assert.equal((await waitForTerminal(store,runId)).state,'complete',t.messages.at(-1).text);assert.equal(calls,3);assert.ok(t.messages.at(-1).actions.some(x=>x.candidate&&x.state==='complete'));assert.ok(t.messages.at(-1).actions.some(x=>x.candidate&&x.state==='error'));const receipt=t.messages.at(-1).actions.find(x=>x.kind==='diagnose');assert.equal(receipt.automatic,true);assert.equal(receipt.state,'error');assert.ok(receipt.exitCode!==0);assert.equal(t.messages.at(-1).proposals[0].state,'applied');assert.equal(await fs.readFile(path.join(p.directory,'src/main.js'),'utf8'),'const valid = true;');}finally{engine.dispose();}
+}));
+
+test('authorized documentation updates do not need per-file review; source reads require explicit safe project paths',()=>fixture(async({p,store,t})=>{
+ const pol=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ store.data.settings.agentPolicy=pol;
+ await fs.mkdir(path.join(p.directory,'docs'));await fs.writeFile(path.join(p.directory,'docs','setup.md'),'# Original fixture');
+ const [proposal]=await projects.prepare(p,[{path:'docs/setup.md',content:'# Guia atualizado'}]);
+ assert.equal(auto.canEdit(pol,p,'Atualize a documentação docs/setup.md',[proposal],new Map()),false);
+ assert.equal(auto.canEdit(pol,p,'Atualize a documentação docs/setup.md',[proposal],new Map([[proposal.path,proposal.hash]])),true);
+ assert.equal(auto.canEdit(pol,p,'Não atualize a documentação',[proposal],new Map([[proposal.path,proposal.hash]])),false);
+ for(const file of ['AGENTS.md','docs/AGENTS.md','docs/skills/setup.md','docs/security.md','.env','../README.md'])assert.equal(auto.documentationPath(file),false,file);
+ assert.equal(auto.canRead({kind:'read_file',path:'app/Example.php'},pol,p,t,'Leia app/Example.php.'),true);
+ assert.equal(auto.canRead({kind:'read_file',path:'app/Example.php'},pol,p,t,'Explique o projeto.'),false);
+ assert.equal(auto.canRead({kind:'read_file',path:'app/auth.php'},pol,p,t,'Leia app/auth.php.'),false);
+ assert.equal(auto.canRead({kind:'read_file',path:'app/Example.php'},pol,{...p,location:'ssh'},t,'Leia app/Example.php.'),false);
+ let calls=0;const e=new Engine({store,run:async(_pr,_k,m)=>{calls++;if(calls===1)return 'Lendo o guia.\n'+block('jubart-actions',[{kind:'read_file',path:'docs/setup.md',reason:'Consultar versão atual'}]);assert.match(m.at(-1).content,/Original fixture/);return 'Guia atualizado.\n'+block('jubart-files',[{path:'docs/setup.md',content:'# Guia atualizado'}]);}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Atualize a documentação docs/setup.md',providerId:'p'});await wait(store,runId);const m=t.messages.at(-1);assert.equal(m.proposals[0].state,'applied');assert.equal(m.proposals[0].automatic,true);assert.equal(await fs.readFile(path.join(p.directory,'docs/setup.md'),'utf8'),'# Guia atualizado');assert.equal(m.webDelivery,undefined);assert.equal(calls,2);}finally{e.dispose();}
+}));

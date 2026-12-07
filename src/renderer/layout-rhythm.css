@@ -1,0 +1,28 @@
+/* One compact rhythm for the vertical page flow. Horizontal grids retain their
+   own gaps; resetting only direct block margins avoids stacking old margins
+   on top of the new section gap. */
+:root{--jubart-section-gap:12px;--jubart-inner-gap:10px}
+.page.has-page-chrome{display:flex;flex-direction:column;gap:var(--jubart-section-gap);min-width:0}
+.page.has-page-chrome>:not(.fixed-page-chrome){margin-block:0;min-width:0}
+.page.has-page-chrome>.fixed-page-chrome{flex:none}
+.page.project-dashboard.has-page-chrome{gap:16px}
+.page.jubart-infra-page.has-page-chrome{gap:13px}
+.delivery-stack{display:flex;flex-direction:column;gap:var(--jubart-section-gap);min-width:0}
+.delivery-stack>*{margin-block:0;min-width:0}
+.delivery-stack>.delivery-metrics{margin-block:0}
+.delivery-stack>.card+.card{margin-block-start:0}
+.delivery-stack>.section-title{margin-block:2px 0}
+.delivery-stack>.delivery-alert,.delivery-stack>.delivery-loading{margin-block:0}
+/* Keep actions inside empty states and cards separated from preceding content. */
+.delivery-stack .delivery-fields,.delivery-stack .button-row{gap:8px}
+@media(max-width:760px){:root{--jubart-section-gap:10px;--jubart-inner-gap:8px}}
+
+/* Interface descriptions use the available container width. Keep short
+   copy on one line whenever possible, while longer copy wraps naturally
+   in narrow panes. This does not override Markdown, logs or code. */
+:is(.editor-empty,.welcome-head,.product-canvas-empty,.notification-empty,.graphic-welcome,.teams-welcome-mini,.teams-chat-empty,.agents-empty)>p{
+  max-width:100%;min-width:0;text-align:center;white-space:normal;overflow-wrap:break-word;text-wrap:pretty;
+}
+:is(.page-heading,.section-title,.project-section-head,.jsection-head,.product-section-title,.teams-pane-heading,.environment-header,.agents-list-heading,.teams-hero) p{
+  min-width:0;overflow-wrap:break-word;text-wrap:pretty;
+}

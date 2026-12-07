@@ -1,0 +1,26 @@
+# Conversas, contexto e voz
+
+Escolha um projeto e abra **Conversas**. O chat é o modo principal do Jubart Code.
+
+## Compositor
+Use **Enter** para enviar e **Shift+Enter** para quebrar linha. Escolha o provedor e ative uma equipe de agentes quando a tarefa exigir especialistas. O menu **/** lista comandos do aplicativo, como /plan, /code, /test, /build, /git, /skills, /memoria, /environment e /docs. Os atalhos não concedem acesso arbitrário ao terminal.
+
+- **Anexar arquivo:** selecione referências do projeto. No painel Arquivos, expanda as pastas e use o clipe para anexar.
+- **Imagens:** cole com Ctrl+V ou use Imagens e capturas. Até duas imagens por contexto; Codex, Claude Code e APIs vision-capable recebem imagens. Verifique o conteúdo antes de compartilhar.
+- **MCP:** escolha uma conexão e o recurso de leitura; a disponibilidade depende das ferramentas e permissões.
+- **Skills:** anexe instruções reutilizáveis.
+- **Documentação:** /docs abre os guias; selecione um guia e adicione ao contexto da conversa. Para perguntas sobre o Jubart Code, o agente recebe automaticamente trechos pertinentes do guia instalado.
+
+## Ditado de voz
+Clique no microfone. Em Configurações → Voz, selecione API de transcrição compatível ou Whisper.cpp local com modelo .bin instalado. Grave, finalize e revise o texto reconhecido antes de enviar. O microfone não permanece ligado em segundo plano.
+
+## Respostas e histórico
+Acompanhe streaming, duração e atividade expansível. Ações concluídas e comandos são recolhidos; ações pendentes de autorização ficam identificadas. Você pode copiar, salvar como Skill, reutilizar um prompt, reenviar e renomear ou excluir uma conversa.
+
+O painel lateral mostra arquivos em árvore, atividade e contexto. O modo foco recolhe os painéis laterais. Em Memória e economia de tokens, escolha o nível de compactação; o histórico original é preservado até uma exclusão solicitada.
+
+Os modos de autorização não tornam o agente uma sessão de shell irrestrita. Consulte o guia de segurança.
+
+### Compactação manual do contexto
+
+Use **Compactar contexto**, junto ao compositor, ou digite `/compact` (`/compactar`). O curador local atualiza a memória e ativa Economia máxima apenas nesta conversa, sem usar um modelo de IA. O marcador no histórico apresenta a estimativa de redução e abre a consulta às mensagens originais. Os arquivos, recibos e mensagens permanecem intactos. A compactação vale para os próximos pedidos; aguarde a conclusão de uma execução ativa para compactar. Em Memória e economia de tokens, você pode alterar o modo ou solicitar um resumo adicional com IA.

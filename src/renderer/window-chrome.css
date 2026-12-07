@@ -1,0 +1,137 @@
+/* A single, native-draggable Jubart header across both columns. */
+:root{--jubart-title-height:45px}
+.app{grid-template-rows:var(--jubart-title-height) minmax(0,1fr)}
+.jubart-window-header{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:subgrid;align-items:stretch;height:var(--jubart-title-height);min-width:0;background:color-mix(in srgb,var(--surface) 78%,var(--bg));border-bottom:1px solid var(--line-hover);position:relative;z-index:20;-webkit-app-region:drag;app-region:drag;user-select:none}
+.jubart-window-header:after{content:'';position:absolute;inset:auto 0 -1px;height:1px;pointer-events:none;background:linear-gradient(90deg,var(--accent),transparent 31%);opacity:.38}
+.jubart-header-identity{display:flex;align-items:center;gap:12px;padding:0 10px 0 12px;min-width:0;border-right:1px solid var(--line)}
+.jubart-header-main{grid-column:2;display:flex;align-items:stretch;min-width:0}.jubart-window-controls{display:flex;align-items:center;gap:7px;flex:none;padding:0 13px 0 12px;border-left:1px solid var(--line);-webkit-app-region:no-drag;app-region:no-drag}
+.jubart-window-control{display:grid;place-items:center;position:relative;width:13px;height:13px;padding:0;flex:0 0 13px;border:1px solid color-mix(in srgb,var(--control-color) 65%,#222);background:var(--control-color);border-radius:50%;color:#24252b;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;outline-offset:3px;transition:filter .15s,background .15s}
+.jubart-window-close{--control-color:#ff6058}.jubart-window-minimize{--control-color:#ffbd31}.jubart-window-maximize{--control-color:#2bc847}
+.window-control-symbol{display:grid;place-items:center;width:100%;height:100%;opacity:0;transition:opacity .1s}
+.window-control-symbol svg{width:9px;height:9px;stroke-width:2.6;overflow:visible;pointer-events:none}
+.jubart-window-controls:hover .window-control-symbol,.jubart-window-control:focus-visible .window-control-symbol{opacity:1}
+.jubart-window-control:hover{filter:brightness(1.13)}.jubart-window-control:active{filter:brightness(.83)}
+.jubart-window-header.window-inactive .jubart-window-control{background:color-mix(in srgb,var(--control-color) 44%,var(--surface2));border-color:var(--line-hover)}
+.jubart-header-brand{display:flex;align-items:center;gap:7px;min-width:0;flex:1;white-space:nowrap}
+.jubart-header-logo{width:26px;height:26px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 5px color-mix(in srgb,var(--accent) 18%,transparent))}
+.jubart-header-name{display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.05}
+.jubart-header-name strong{font-size:13px;font-weight:750;letter-spacing:-.24px;color:var(--text)}
+.jubart-header-name small{font-size:8px;font-weight:600;letter-spacing:.65px;color:var(--muted)}
+.jubart-window-header .topbar{flex:1;height:100%;min-width:0;gap:10px;padding:0 14px;border:0;background:transparent;align-items:center}
+.jubart-window-header .breadcrumb{flex:1;min-width:0;overflow:hidden}
+.jubart-window-header .breadcrumb strong{flex:0 1 auto;min-width:0}
+.jubart-window-header .breadcrumb>.truncate:last-child{min-width:0}
+.jubart-window-header .top-actions{flex:none;min-width:0;-webkit-app-region:no-drag;app-region:no-drag}
+.jubart-window-header :is(button,input,select,a,[role=button]){-webkit-app-region:no-drag;app-region:no-drag}
+.jubart-window-header .top-actions .icon-btn{padding:5px;min-width:27px;min-height:27px}
+.jubart-window-header .segmented{background:var(--bg);border:1px solid var(--line-hover);border-radius:8px}
+.jubart-window-header .segmented button{padding:5px 8px}
+.app>.sidebar{grid-column:1;grid-row:2;padding-top:12px}
+.app>.main{grid-column:2;grid-row:2}
+.app>.sidebar .sidebar-primary{margin-top:0}
+body:has(#modal-root .overlay) .jubart-window-header .top-actions{pointer-events:none}
+#modal-root .overlay{inset:var(--jubart-title-height) 0 0}
+#modal-root .modal{max-height:calc(100dvh - var(--jubart-title-height) - 35px)}
+@media(max-width:1050px){.jubart-header-identity{gap:9px;padding:0 7px 0 9px}.jubart-window-header .topbar{padding:0 9px}.jubart-header-name strong{font-size:12px}.jubart-header-name small{font-size:7px;letter-spacing:.35px}.jubart-header-logo{width:23px;height:23px}.jubart-window-header .segmented button{padding:5px 6px}}
+@media(max-width:850px){.jubart-header-identity{padding:0 6px;gap:7px}.jubart-window-controls{gap:5px}.jubart-window-control{width:11px;height:11px;flex-basis:11px}.jubart-header-logo{width:20px;height:20px}.jubart-header-brand{gap:5px}.jubart-header-name small{display:none}.jubart-header-name strong{font-size:11px}.jubart-window-header .topbar{gap:5px;padding:0 7px}.jubart-window-header .segmented button{padding:5px 6px}.jubart-window-header .breadcrumb>span{display:none}.jubart-window-header .top-actions{gap:3px}}
+@media(prefers-reduced-motion:reduce){.jubart-window-control,.window-control-symbol{transition:none}}
+
+.window-close-dialog{width:min(405px,100%);display:flex;flex-direction:column;gap:13px}
+.window-close-identity{display:flex;align-items:center;gap:12px}
+.window-close-identity>img{width:42px;height:42px;border-radius:10px;flex:none}
+.window-close-identity h2{font-size:16px;line-height:1.35;margin-bottom:4px}
+.window-close-identity p,.window-close-note,.window-close-warning{font-size:12px;line-height:1.5}
+.window-close-note,.window-close-warning{padding:9px 11px;border-radius:6px;background:var(--accent-bg);border-left:2px solid var(--accent);color:var(--muted)}
+.window-close-warning{background:color-mix(in srgb,var(--warn) 9%,var(--bg));color:var(--warn);border-left-color:var(--warn)}
+.window-close-dialog .modal-footer{margin-top:4px}
+.btn.window-close-confirm{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line));background:color-mix(in srgb,var(--bad) 12%,var(--surface))}
+.btn.window-close-confirm:hover{background:color-mix(in srgb,var(--bad) 21%,var(--surface))}
+@media(max-width:850px){.jubart-window-controls{padding:0 7px}.jubart-window-header .segmented button>.button-label{display:none}}
+
+/* Processing is a thin luminous edge in the title bar. The same time phase
+   as the chat composer survives streamed renderer refreshes without jumps. */
+.jubart-window-header[data-chat-activity]{--header-signal:var(--accent);--header-spectrum:linear-gradient(90deg,#145aab,#4de7e9,#246abf,#895deb,#c35aa9,#3c80df,#41d9c3,#145aab)}
+.jubart-window-header[data-chat-activity][data-processing=ocean]{--header-spectrum:linear-gradient(90deg,#145aab,#45e5e1,#2174db,#1fa4b8,#62c7e9,#145aab)}
+.jubart-window-header:is([data-chat-activity=running],[data-chat-activity=pausing],[data-chat-activity=queued])::after{height:2px;opacity:.92;background:var(--header-spectrum);background-size:240% 100%;box-shadow:0 1px 9px color-mix(in srgb,var(--accent) 40%,transparent);animation:jubart-header-flow 6s linear infinite;animation-delay:var(--header-activity-phase,0ms)}
+.jubart-window-header[data-chat-activity=queued]::after{opacity:.58}
+.jubart-window-header[data-chat-activity=paused]{--header-signal:var(--warn)}
+.jubart-window-header[data-chat-activity=paused]::after{height:2px;background:linear-gradient(90deg,var(--warn),transparent 65%);opacity:.7;animation:none;box-shadow:none}
+.jubart-header-activity{position:relative;display:grid;place-items:center;flex:none;padding:0;border:0;background:transparent;isolation:isolate;cursor:pointer;overflow:visible}
+.jubart-header-activity>.jubart-header-logo{display:block}
+.jubart-header-activity-ring{position:absolute;inset:-2px;border:1px solid var(--header-signal);border-radius:9px;pointer-events:none;box-shadow:0 0 7px color-mix(in srgb,var(--header-signal) 35%,transparent);animation:jubart-header-ring 2.6s ease-in-out infinite;animation-delay:var(--header-activity-phase,0ms)}
+.jubart-header-activity-dot{position:absolute;right:-3px;bottom:-2px;width:8px;height:8px;border:1px solid var(--surface);border-radius:50%;background:var(--header-signal);display:grid;place-items:center;pointer-events:none}
+.jubart-header-activity-dot svg{width:7px;height:7px;color:var(--bg)}
+[data-chat-activity=paused] .jubart-header-activity-ring{animation:none;opacity:.7;box-shadow:none}
+[data-chat-activity=paused] .jubart-header-activity-dot{width:11px;height:11px}
+[data-chat-activity][data-processing=none]::after{background:var(--header-signal);opacity:.58;animation:none;box-shadow:none}
+[data-chat-activity][data-processing=none] .jubart-header-activity-ring{animation:none;box-shadow:none}
+@keyframes jubart-header-flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes jubart-header-ring{0%,100%{opacity:.5}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.jubart-window-header[data-chat-activity]::after,.jubart-header-activity-ring{animation:none!important}}
+@media(forced-colors:active){.jubart-window-header[data-chat-activity]::after{background:Highlight;box-shadow:none;animation:none}.jubart-header-activity-ring{border-color:Highlight;box-shadow:none;animation:none}.jubart-header-activity-dot{background:Highlight}}
+
+/* Language selection stays in the title bar and uses vector flags on every OS. */
+.header-language-picker{position:relative;flex:none;align-self:center;margin-inline:2px;-webkit-app-region:no-drag;app-region:no-drag}
+.header-language-summary{display:flex;align-items:center;gap:5px;min-height:28px;padding:4px 6px;border:1px solid transparent;border-radius:6px;color:var(--muted);font-size:10px;font-weight:600;list-style:none;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;user-select:none}
+.header-language-summary::-webkit-details-marker{display:none}
+.header-language-summary:hover,.header-language-picker[open] .header-language-summary{color:var(--text);background:var(--surface2);border-color:var(--line)}
+.header-language-flag{display:block;width:20px;height:14px;object-fit:cover;border-radius:2px;flex:0 0 20px;box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 10%,transparent)}
+.header-language-summary .ui-icon{width:10px;height:10px}
+.header-language-options{position:absolute;top:calc(100% + 5px);right:0;z-index:40;min-width:188px;padding:5px;border:1px solid var(--line-hover);border-radius:8px;background:var(--surface);box-shadow:0 8px 24px #0003;-webkit-app-region:no-drag;app-region:no-drag}
+.header-language-caption{padding:5px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.header-language-option{display:flex;align-items:center;gap:9px;min-width:0;width:100%;padding:7px 8px;border-radius:5px;text-align:left;font-size:11px;min-height:29px}
+.header-language-option:hover,.header-language-option.selected{background:var(--accent-bg)}
+.header-language-name{flex:1;min-width:0}
+.header-language-option .ui-icon{width:13px;height:13px;color:var(--accent)}
+@media(max-width:1050px){.header-language-code{display:none}.header-language-summary{gap:3px;padding-inline:4px}.header-language-flag{width:18px;height:12px;flex-basis:18px}}
+@media(max-width:850px){.header-language-summary>.ui-icon{display:none}.header-language-picker{margin-inline:0}}
+.header-language-edit{display:flex;align-items:center;gap:8px;width:100%;padding:8px;border-top:1px solid var(--line);margin-top:3px;color:var(--muted);text-align:left;font-size:11px}
+.header-language-edit:hover{color:var(--accent);background:var(--accent-bg)}
+.header-language-edit .ui-icon{width:13px;height:13px}
+.language-settings-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.language-editor{display:grid;gap:12px;min-width:0}
+.language-editor-controls{display:grid;grid-template-columns:minmax(125px,.7fr) minmax(150px,1.2fr) auto;gap:10px;align-items:end}
+.language-editor-controls .field{margin:0}
+.language-editor-check{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px;padding-bottom:8px}
+.language-editor-check input{accent-color:var(--accent)}
+.language-editor-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px}
+.language-editor-toolbar>.btn{margin-left:auto}
+.language-editor-list{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;min-width:0}
+.language-editor-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:11px;padding:10px;border-bottom:1px solid var(--line);min-width:0}
+.language-editor-row:last-child{border-bottom:0}
+.language-source,.language-edit-value{display:grid;gap:5px;min-width:0;align-content:start;overflow-wrap:anywhere}
+.language-source strong,.language-source small{font-size:11px;line-height:1.4;white-space:pre-wrap}
+.language-edit-meta{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.language-value{width:100%;min-width:0;resize:vertical;min-height:46px;background:var(--bg);color:var(--text);border:1px solid var(--line-hover);border-radius:6px;padding:7px;font-size:12px}
+.language-editor-pagination{display:flex;align-items:center;justify-content:center;gap:12px;font-size:11px}
+.language-page-prev .ui-icon{transform:rotate(180deg)}
+@media(max-width:850px){.language-editor-controls{grid-template-columns:1fr 1fr}.language-editor-row{grid-template-columns:1fr}}
+
+/* Respect each desktop's native control placement while keeping Jubart colors. */
+.jubart-window-header.controls-left .jubart-header-identity{padding-left:0;gap:10px}
+.jubart-window-header.controls-left .jubart-window-controls{border-left:0;border-right:1px solid var(--line);align-self:stretch;padding:0 10px 0 13px}
+.jubart-window-header.controls-left .jubart-header-name{overflow:hidden}
+.jubart-window-header.controls-left .jubart-header-name>*{overflow:hidden;text-overflow:ellipsis}
+.app.chat-focus-mode>.jubart-window-header.controls-left{grid-template-columns:245px minmax(0,1fr)}
+@media(max-width:1050px){.jubart-window-header.controls-left .jubart-header-identity{gap:7px}.app.chat-focus-mode>.jubart-window-header.controls-left{grid-template-columns:215px minmax(0,1fr)}}
+@media(max-width:850px){.jubart-window-header.controls-left .jubart-header-identity{gap:6px}.jubart-window-header.controls-left .jubart-window-controls{padding:0 7px}.app.chat-focus-mode>.jubart-window-header.controls-left{grid-template-columns:185px minmax(0,1fr)}}
+
+.header-simple-view-switch{align-self:center;flex:none;margin-inline:3px;min-height:28px;padding:3px 5px;border:1px solid transparent;font-size:10px}
+.jubart-window-header .header-simple-view-switch{color:var(--muted);border-color:transparent;background:transparent}
+.jubart-window-header .header-simple-view-switch:hover{color:var(--text);background:transparent}
+@media(max-width:1180px){.header-simple-view-switch>.view-switch-label{display:none}.header-simple-view-switch{padding-inline:4px}}
+
+/* The brand is always the home link, even during an active conversation. */
+.jubart-home-button{border:0;background:transparent;padding:3px 0;text-align:left;min-height:28px;border-radius:6px;transition:opacity .15s}
+.jubart-home-button:hover{opacity:.85}
+.jubart-home-activity{position:relative;display:grid;place-items:center;flex:none;isolation:isolate}
+.jubart-home-activity>.jubart-header-logo{display:block}
+.jubart-header-activity-control{width:27px;height:27px;align-self:center;border:1px solid var(--line);border-radius:6px;background:var(--accent-bg);color:var(--header-signal,var(--accent))}
+.jubart-header-activity-control>.ui-icon{width:14px;height:14px}
+
+/* Version follows the application brand, using the packaged version from Electron. */
+.jubart-header-title-row{display:flex;align-items:center;gap:6px;min-width:0}
+.jubart-header-title-row>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jubart-header-version{flex:none;align-self:center;font:10px/1.25 var(--mono);font-weight:500;letter-spacing:0;color:var(--muted);border:1px solid var(--line);background:var(--bg);padding:1px 4px;border-radius:5px;white-space:nowrap}
+@media(max-width:1050px){.jubart-header-title-row{gap:4px}.jubart-header-version{font-size:9px;padding-inline:3px}}
+@media(max-width:850px){.jubart-header-version{font-size:8px;padding-inline:3px}}
