@@ -1,6 +1,6 @@
 'use strict';
 const path=require('node:path'),{spawn}=require('node:child_process'),projects=require('./projects.cjs'),environment=require('./project-environment.cjs'),{relativeFile,hasSecret,fail}=require('./security.cjs');
-const SCRIPT=path.resolve(__dirname,'../../scripts/code-analysis.py'),SUPPORTED=/\.(?:py|js|mjs|cjs|jsx|ts|tsx|php|rb|go|rs|java|kt|cs|c|cpp|h|html|css|scss|vue|svelte|json)$/i;
+const SCRIPT=require('./runtime-path.cjs').runtimeScript('code-analysis.py'),SUPPORTED=/\.(?:py|js|mjs|cjs|jsx|ts|tsx|php|rb|go|rs|java|kt|cs|c|cpp|h|html|css|scss|vue|svelte|json)$/i;
 const LIMITS={files:24,fileBytes:32768,inputBytes:250000};
 function checkPath(value){const p=relativeFile(value);if(!SUPPORTED.test(p)||hasSecret(p)||/(?:^|\/)(?:package-lock\.json|composer\.lock|credentials?\.json|secrets?\.json)$/i.test(p))throw Error('Selecione um arquivo textual de código ou JSON permitido.');return p;}
 function intent(value){const q=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return /\b(?:analise|analisar|analyze|analyse|revise|revisar|review|inspecione|diagnostique|avalie)\b.{0,80}\b(?:projeto|project|codigo|code|codebase|repositorio|repository)\b/.test(q)&&! /\b(?:nao|not|don't|no)\s+(?:analise|analisar|analyze|analyse|revise|revisar|review|inspecione|diagnostique|avalie)\b/.test(q);}

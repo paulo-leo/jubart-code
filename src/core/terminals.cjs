@@ -3,8 +3,8 @@ const os=require('node:os'),path=require('node:path');
 const {id}=require('./security.cjs');
 const {spawn}=require('node:child_process'),{StringDecoder}=require('node:string_decoder');
 function spawnPTY(file,args,options){
- try{return require('node-pty').spawn(file,args,options);}catch(e){if(process.platform==='win32')throw Error('PTY nativo indisponível. Reinstale as dependências do terminal.');}
- const child=spawn('python3',[path.join(__dirname,'../../scripts/pty-host.py'),file,...args],{cwd:options.cwd,env:options.env,shell:false,stdio:['pipe','pipe','pipe']});
+ try{return require('./runtime-path.cjs').nativePty().spawn(file,args,options);}catch(e){if(process.platform==='win32')throw Error('PTY nativo indisponível. Reinstale as dependências do terminal.');}
+ const child=spawn('python3',[require('./runtime-path.cjs').runtimeScript('pty-host.py'),file,...args],{cwd:options.cwd,env:options.env,shell:false,stdio:['pipe','pipe','pipe']});
  const decoder=new StringDecoder('utf8');let buffer='',exitCode=1,dataFn=()=>{},exitFn=()=>{};child.stdout.setEncoding('utf8');child.stdout.on('data',chunk=>{buffer+=chunk;let i;while((i=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);try{const msg=JSON.parse(line);if(msg.data)dataFn(decoder.write(Buffer.from(msg.data,'base64')));if(Number.isInteger(msg.exitCode))exitCode=msg.exitCode;}catch{}}});child.stderr.on('data',d=>dataFn(String(d)));child.on('error',()=>dataFn('PTY indisponível: verifique Python 3.\r\n'));child.on('close',()=>{dataFn(decoder.end());exitFn({exitCode});});child.stdin.on('error',()=>{});
  const send=msg=>child.stdin.write(JSON.stringify(msg)+'\n');
  return {onData:fn=>dataFn=fn,onExit:fn=>exitFn=fn,write:data=>send({data}),resize:(cols,rows)=>send({cols,rows}),kill:()=>child.kill('SIGTERM')};

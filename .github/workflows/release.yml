@@ -1,0 +1,106 @@
+name: Distribuição multiplataforma
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jubart-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.os }} · ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: x64, runner: ubuntu-24.04, target: linux }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm, target: linux }
+          - { os: windows, arch: x64, runner: windows-2025, target: win }
+          - { os: windows, arch: arm64, runner: windows-11-arm, target: win }
+          - { os: macos, arch: x64, runner: macos-15-intel, target: mac }
+          - { os: macos, arch: arm64, runner: macos-15, target: mac }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          architecture: ${{ matrix.arch }}
+          cache: npm
+      - name: Validar versão da tag
+        if: github.ref_type == 'tag'
+        run: node -e "if(process.env.GITHUB_REF_NAME !== 'v'+require('./package.json').version) throw Error('Tag incompatível com package.json')"
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+      - name: Gerar recursos da interface
+        run: npm run build:assets
+      - name: Verificar sintaxe
+        run: npm run check
+      - name: Testes de regressão
+        if: matrix.os == 'linux' && matrix.arch == 'x64'
+        run: npm test
+      - name: Construir instaladores sem publicar
+        run: npm run dist -- --${{ matrix.target }} --${{ matrix.arch }}
+      - name: Validar recursos e PTY nativo no runtime empacotado
+        run: npm run package:verify -- ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jubart-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
+            release/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publicar Preview
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jubart-*
+          path: release-assets
+          merge-multiple: true
+      - name: Confirmar os oito instaladores e gerar hashes
+        run: node scripts/release-files.cjs release-assets
+      - name: Criar release após todos os builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > /tmp/jubart-draft; then
+            if [ "$(cat /tmp/jubart-draft)" != true ]; then
+              echo "Release já publicada; não será sobrescrita."
+              exit 1
+            fi
+          else
+            gh release create "$tag" --draft --prerelease --verify-tag --title "Jubart Code $tag — Preview" --notes-file docs/RELEASE_NOTES.md
+          fi
+          gh release upload "$tag" release-assets/* --clobber
+          gh release edit "$tag" --draft=false --prerelease

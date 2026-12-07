@@ -39,7 +39,21 @@ Se você gosta da ideia, experimente, compartilhe feedback, abra uma [Issue](htt
 
 ## Estado do projeto
 
-Versão **0.1.0 — Preview**. O projeto está em desenvolvimento ativo, com instalação a partir do código-fonte. Os instaladores oficiais e a validação completa de distribuição multiplataforma ainda serão tratados em próximas releases. Consulte o [CHANGELOG](CHANGELOG.md), os [avisos de terceiros](THIRD_PARTY_NOTICES.md) e a [documentação](docs/guide).
+Versão **0.1.0 — Preview**. O projeto está em desenvolvimento ativo, com instalação a partir do código-fonte. A distribuição é automatizada pelo GitHub Actions para Linux, Windows e macOS. Consulte [Releases](https://github.com/paulo-leo/jubart-code/releases) para baixar os instaladores assim que uma rodada de compilação e validação for concluída. A validação completa em sistemas reais e as assinaturas reconhecidas ainda estão em evolução. Consulte o [CHANGELOG](CHANGELOG.md), os [avisos de terceiros](THIRD_PARTY_NOTICES.md) e a [documentação](docs/guide).
+
+## Baixar o aplicativo
+
+Acesse [GitHub Releases](https://github.com/paulo-leo/jubart-code/releases). Os instaladores são gerados para x64 e ARM64:
+
+| Sistema | Arquivo |
+| --- | --- |
+| Linux (Ubuntu/Debian e outros) | AppImage ou .deb |
+| Windows | Instalador .exe |
+| macOS | .dmg para Intel ou Apple Silicon |
+
+O arquivo `SHA256SUMS.txt` permite verificar a integridade de cada download. As primeiras releases são Preview: os instaladores Windows não possuem certificado comercial e os pacotes macOS têm assinatura ad-hoc, sem notarização da Apple. Podem ocorrer avisos ou bloqueios dos mecanismos de proteção do sistema; não os desative. Git, Python, Docker, clientes de IA e SDKs são necessários apenas para os recursos que os utilizam.
+
+Contribuidores: veja [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) para compilar e publicar versões.
 
 ## Executar
 

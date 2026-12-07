@@ -17,7 +17,10 @@
     "build:terminal": "node scripts/build-terminal.cjs",
     "build:markdown": "node scripts/build-markdown.cjs",
     "install:desktop": "node scripts/install-desktop.cjs",
-    "build:locales": "node scripts/build-locales.cjs"
+    "build:locales": "node scripts/build-locales.cjs",
+    "build:assets": "npm run build:editor && npm run build:terminal && npm run build:markdown && npm run build:locales",
+    "dist": "electron-builder --config electron-builder.json --publish never",
+    "package:verify": "node scripts/verify-packaged.cjs"
   },
   "devDependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
@@ -37,6 +40,7 @@
     "@codemirror/search": "^6.7.3",
     "codemirror": "^6.0.2",
     "electron": "^45.6.0",
+    "electron-builder": "26.18.1",
     "esbuild": "^0.28.2",
     "highlight.js": "^11.12.0",
     "markdown-it": "^15.0.3"

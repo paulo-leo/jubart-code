@@ -1,0 +1,70 @@
+{
+  "appId": "io.github.paulo-leo.JubartCode",
+  "productName": "Jubart Code",
+  "copyright": "Copyright © 2026 Paulo Leonardo Da S. Cassimiro",
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "asar": true,
+  "files": [
+    "src/**/*",
+    "docs/guide/**/*",
+    "scripts/code-analysis.py",
+    "scripts/pty-host.py",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md",
+    "CHANGELOG.md",
+    "package.json",
+    "!**/*.map",
+    "!**/*.pdb",
+    "!**/test/**",
+    "!**/tests/**"
+  ],
+  "icon": "build/icon.png",
+  "linux": {
+    "target": [
+      "AppImage",
+      "deb"
+    ],
+    "category": "Development",
+    "maintainer": "Paulo Leonardo Da S. Cassimiro <39014913+paulo-leo@users.noreply.github.com>",
+    "executableName": "jubart-code",
+    "artifactName": "Jubart-Code-${version}-linux-${arch}.${ext}",
+    "desktop": {
+      "entry": {
+        "StartupWMClass": "io.github.paulo_leo.JubartCode"
+      }
+    }
+  },
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "artifactName": "Jubart-Code-${version}-windows-${arch}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Jubart Code"
+  },
+  "mac": {
+    "target": [
+      "dmg"
+    ],
+    "category": "public.app-category.developer-tools",
+    "artifactName": "Jubart-Code-${version}-macos-${arch}.${ext}",
+    "identity": "-",
+    "notarize": false,
+    "hardenedRuntime": true
+  },
+  "asarUnpack": [
+    "scripts/*.py",
+    "node_modules/node-pty/**/*",
+    "node_modules/ssh2/**/*"
+  ]
+}

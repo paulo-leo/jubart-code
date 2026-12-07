@@ -11,6 +11,6 @@ Primeira versão pública do código-fonte do Jubart Code, sob a licença MIT.
 - Temas, interface em português, inglês e espanhol, atalhos, busca e editor com abas.
 - Laboratório de aprendizado visual de algoritmos e fundamentos de IA, com depuração, exportação de modelos didáticos e modo Questões.
 - Questões com 72 perguntas, três níveis, rodada de 10 minutos, revisão final, animações e ranking local.
-- Verificação de sintaxe e testes automatizados; instalação por código-fonte. Empacotamento para distribuição e validação em sistemas operacionais reais ainda pendentes.
+- Verificação de sintaxe e testes automatizados; instalação por código-fonte. Empacotamento Electron Builder e workflow de distribuição multiplataforma; validação de instalação em sistemas reais e assinaturas comerciais ainda pendentes.
 
 As capacidades dependem do ambiente, dos clientes instalados, das permissões e das confirmações aplicáveis. Esta é uma versão Preview, não uma promessa de estabilidade de produção.

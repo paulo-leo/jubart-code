@@ -37,7 +37,7 @@ const editorShortcuts=require('./core/editor-shortcuts.cjs'),{searchProject}=req
 const projectSearchControllers=new Map(),explorerFiles=require('./core/explorer-files.cjs');
 const smokeWorkspace=process.argv.includes('--smoke-workspace'),smokeSplash=process.argv.includes('--smoke-splash'),smoke=process.argv.includes('--smoke')||smokeWorkspace||smokeSplash,index=path.join(__dirname,'renderer','index.html');
 // Preserve the existing workspace path when adopting the display name.
-const existingUserData=app.getPath('userData');app.setName(desktop.NAME);app.setPath('userData',existingUserData);
+const existingUserData=app.isPackaged?path.join(app.getPath('appData'),'jubart-code'):app.getPath('userData');app.setName(desktop.NAME);app.setPath('userData',existingUserData);
 if(process.platform==='linux'&&typeof app.setDesktopName==='function')app.setDesktopName(desktop.DESKTOP_FILE);
 if(process.platform==='win32')app.setAppUserModelId(desktop.APP_ID);
 const ownsInstance=smoke||app.requestSingleInstanceLock();if(!ownsInstance)app.quit();
