@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.7] — Preview
+
+- Entrega web automática na mesma execução quando o usuário pede edição e execução: testes e build preexistentes, verificações HTTP e link final.
+- Não repete confirmação para os planos locais explicitamente solicitados e inalterados; preserva revisão de novos scripts e tarefas fora do escopo.
+- Corrige o status da entrega quando não concluída e permite validar novamente.
+
 ## [0.1.6] — Preview
 
 - Guia Git no painel lateral do chat: branch atual, alterações e stage separados, diff textual, commits manuais e com IA, fetch, pull, push e histórico.

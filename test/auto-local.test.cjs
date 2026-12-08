@@ -417,3 +417,21 @@ test('exhausted follow-up timeout reports error and does not claim files written
  let calls=0;const e=new Engine({store,run:async()=>{if(++calls===1)return 'Vou conferir.\n'+block('jubart-actions',[{kind:'read_file',path:'index.html',reason:'Conferir HTML'}]);throw Object.assign(Error('Tempo limite do provedor.'),{code:'ETIMEDOUT'});}});
  try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore o visual da página HTML',providerId:'p'});const run=await waitForTerminal(store,runId);assert.equal(run.state,'error');assert.equal(calls,3);const m=t.messages.at(-1);assert.equal(m.error,true);assert.equal(m.proposals.length,0);assert.match(m.text,/Tempo limite/);assert.equal(await fs.readFile(path.join(p.directory,'index.html'),'utf8'),'<h1>Old</h1>');}finally{e.dispose();}
 }));
+
+test('combined web edit and delivery request recognizes the reported wording without triggering for advice or negation',()=>{
+ for(const q of ['quero que altere a landipage para algo mais mderno e ao final execute para mim','melhore a interface e depois valide','Crie uma landing page e me dê o link'])assert.equal(auto.combinedDeliveryIntent(q),true,q);
+ for(const q of ['melhore a interface','não execute o projeto e altere a página','explique como editar o site e executar','altere a página mas não execute','execute comandos arbitrários'])assert.equal(auto.combinedDeliveryIntent(q),false,q);
+});
+test('explicit automatic edit continues to build and preview via the same local delivery callback',()=>fixture(async({p,store,t,previews})=>{
+ const web=require('../src/core/web-delivery.cjs');store.data.settings.agentPolicy=policy.normalize({mode:'auto',autoLocal:true,autoLocalScope:'project-edit'});
+ await fs.writeFile(path.join(p.directory,'index.html'),'<h1>Old</h1>');await fs.writeFile(path.join(p.directory,'style.css'),'h1{color:black}');await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'vite build'}}));
+ let launched=0;const e=new Engine({store,openStaticPreview:(key,p,b)=>previews.start(key,p,b),run:async()=>block('jubart-files',[{path:'style.css',content:'h1{color:teal}'}]),launchRequestedPreview:async(project,opts)=>{launched++;assert.equal(opts.validate,true);assert.equal(await fs.readFile(path.join(project.directory,'style.css'),'utf8'),'h1{color:teal}');const build=(await web.buildTasks(project)).find(x=>x.kind==='build');assert.equal(web.automaticallyAuthorized(build,opts.automaticFingerprints),true);opts.steps.push({label:'Build do projeto',state:'complete',detail:'Fixture'});return {state:'complete',detail:'Prévia verificada fixture'};}});
+ try{const {runId}=await e.send({threadId:t.id,prompt:'Melhore a landing page e ao final execute para mim',providerId:'p',externalFromUser:true});assert.equal((await waitForTerminal(store,runId)).state,'complete');assert.equal(launched,1);assert.equal(t.messages.at(-1).webDelivery.state,'complete');assert.match(t.messages.at(-1).text,/Prévia verificada fixture/);}
+ finally{e.dispose();}
+}));
+test('one-shot authorization only covers existing unchanged test and build plans, not dependencies or remote',()=>fixture(async({p})=>{
+ const web=require('../src/core/web-delivery.cjs');await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'vite build'},dependencies:{vite:'^6.0.0'}}));
+ const hashes=await web.automaticTaskFingerprints(p);const plans=await web.buildTasks(p),build=plans.find(x=>x.kind==='build');assert.equal(web.automaticallyAuthorized(build,hashes),true);assert.equal(web.automaticallyAuthorized({...build,kind:'dependencies'},hashes),false);
+ await fs.writeFile(path.join(p.directory,'package.json'),JSON.stringify({scripts:{build:'vite build --mode changed'}}));assert.equal(web.automaticallyAuthorized((await web.buildTasks(p)).find(x=>x.kind==='build'),hashes),false);
+ assert.deepEqual(await web.automaticTaskFingerprints({...p,location:'ssh'}),[]);
+}));

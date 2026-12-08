@@ -2,11 +2,11 @@
 
 Estúdio de engenharia de software com agentes de IA, código aberto e licença MIT.
 
-## Novidades da v0.1.6
+## Novidades da v0.1.7
 
-- Git diretamente no painel lateral do chat: consulte alterações, visualize diffs, prepare arquivos no stage e crie commits manuais ou com IA.
-- Fetch, pull fast-forward, publicação da branch de trabalho e histórico, com as confirmações já utilizadas pelo estúdio.
-- Listas compactas, status por arquivo e preparação de exclusões Git previamente realizadas.
+- Edite e execute o projeto web na mesma conversa: testes, build e prévia HTTP com link verificado.
+- Modo automático local reutiliza os planos de teste e build preexistentes explicitamente solicitados, sem confirmação redundante.
+- Status corretos de falha, cancelamento e revisão; novas tarefas fora do escopo preservam as confirmações necessárias.
 
 ## Downloads
 

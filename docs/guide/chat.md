@@ -47,3 +47,8 @@ No modo automático local, uma falha temporária do provedor permite uma nova te
 ### Git no painel lateral
 
 Na guia **Git** do espaço do projeto, consulte a branch, os arquivos modificados, novos e excluídos e os arquivos já preparados no stage. Clique no arquivo para ver o diff textual; use + e − para preparar ou retirar alterações. O commit manual usa a sua mensagem. A opção **Commit com IA** gera a mensagem usando os nomes dos arquivos preparados e apresenta a confirmação do commit. Fetch consulta o origin; Pull só atualiza por fast-forward em um workspace limpo, e Push publica uma branch de trabalho revisada, sem force. A gestão completa de branches e PRs permanece disponível. Projetos SSH usam o terminal interativo; arquivos protegidos não são expostos pela consulta.
+
+
+### Entrega automática de uma edição web
+
+Ao pedir explicitamente uma alteração e a execução do resultado na mesma mensagem, o modo automático local habilitado aplica os arquivos autorizados e conduz os testes e o build já declarados pelo projeto à prévia HTTP. Os planos são registrados antes da edição, novamente conferidos antes de executar e não criam uma autorização permanente. O link aparece após verificação do resultado. Caso nenhum teste exista, ele aparece como não executado. Novos scripts, novos downloads de dependências e operações fora desse fluxo mantêm suas confirmações específicas. Em caso de erro ou cancelamento, a entrega não é apresentada como concluída. O modo de confirmação mantém sua revisão.

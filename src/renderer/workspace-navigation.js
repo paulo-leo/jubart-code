@@ -328,7 +328,7 @@ function chatActionFailed(m){return !m.pending&&(m.error===true||/Solicitação 
 function chatMessageStage(m){
  const run=m.runId&&state.runs.find(r=>r.id===m.runId&&r.threadId===thread()?.id),stage=run?.stages?.find(s=>s.messageId===m.id);
  if(!stage)return null;
- const outcome=m.forms?.some(f=>f.state==='pending')?'waiting_input':chatActionFailed(m)&&stage.state==='complete'?'error':stage.state==='complete'&&m.proposals?.some(p=>p.state==='review')?'review':stage.state;
+ const outcome=m.forms?.some(f=>f.state==='pending')?'waiting_input':!m.pending&&['error','cancelled','review'].includes(m.webDelivery?.state)?m.webDelivery.state:chatActionFailed(m)&&stage.state==='complete'?'error':stage.state==='complete'&&m.proposals?.some(p=>p.state==='review')?'review':stage.state;
  return {run,stage:outcome!==stage.state?{...stage,state:outcome}:stage};
 }
 function chatStageReceipt(info){
