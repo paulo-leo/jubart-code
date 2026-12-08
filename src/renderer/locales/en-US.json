@@ -4608,5 +4608,9 @@
   "Contexto e ferramentas": "Context and tools",
   "Resumo da conversa": "Conversation summary",
   "Último pedido": "Latest request",
-  "Última resposta": "Latest response"
+  "Última resposta": "Latest response",
+  "Confira o resultado de cada resposta e revise tudo ao final.": "See feedback after each answer and review everything at the end.",
+  "Escolha uma alternativa para conferir a resposta.": "Choose an option to check your answer.",
+  "Você acertou!": "Correct!",
+  "Você errou!": "Incorrect!"
 }

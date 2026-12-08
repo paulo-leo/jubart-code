@@ -1160,9 +1160,9 @@ if(ownsInstance)app.whenReady().then(async()=>{
    if(!await ev('quizState.round.deadline==='+roundDeadline+'&&quizRemaining(quizState.round)<600000'))throw Error('Cronômetro deixou de contar durante navegação.');
    await ev('quizSetView("play")');
    for(let i=0;i<10;i++){
-    await ev('[...document.querySelectorAll("[data-quiz-answer]")].find(b=>b.dataset.quizAnswer==='+JSON.stringify(String(i<7?0:1))+').click()');
-    if(!await ev('document.querySelectorAll("[data-quiz-answer]:disabled").length===4&&document.querySelectorAll(".quiz-answer.selected").length===1&&!document.querySelector(".quiz-feedback,.quiz-answer.correct,.quiz-answer.wrong,.quiz-review-item")&&document.querySelector(".quiz-question-hint").textContent.includes("Resposta registrada")&&!document.querySelector(".quiz-answer-list").textContent.includes("null")&&![...document.querySelectorAll(".quiz-round-status .quiz-metric small")].some(n=>["Pontos","Sequência","Acertos","Erros"].includes(n.textContent))'))throw Error('Correção revelada antes do resultado ou seleção inválida.');
-    if(!await ev('!quizMotionAllowed()||(document.querySelectorAll(".quiz-question .quiz-confetti-piece").length===24&&getComputedStyle(document.querySelector(".quiz-confetti-layer")).pointerEvents==="none")'))throw Error('Confetes de participação não foram exibidos.');
+    await ev('quizCheck((quizState.round.questions[quizState.round.index].correct+'+(i<7?0:1)+')%4)');
+    if(!await ev('document.querySelectorAll("[data-quiz-answer]:disabled").length===4&&document.querySelectorAll(".quiz-answer.selected").length===1&&document.querySelectorAll(".quiz-answer.correct").length===1&&document.querySelector(".quiz-feedback").classList.contains("'+(i<7?'correct':'wrong')+'")&&document.querySelectorAll(".quiz-answer.wrong").length==='+(i<7?0:1)+'&&!document.querySelector(".quiz-answer-list").textContent.includes("null")&&!document.querySelector(".quiz-next").disabled'))throw Error("Feedback imediato incorreto.");
+    if(!await ev('!document.querySelector(".quiz-question .quiz-confetti-layer")'))throw Error("Confetes não devem aparecer ao responder.");
     if(i<9&&!await ev('quizState.round.deadline==='+roundDeadline))throw Error('Cronômetro parou durante feedback.');
     if(i===9&&!await ev('quizState.round.deadline===null&&Number.isInteger(quizState.round.elapsedMs)'))throw Error('Tempo não congelado na última resposta.');
     await ev('document.querySelector(".quiz-next").click()');
@@ -1185,7 +1185,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await actions['learning.quiz.record'](quizPayload);if(store.data.learningQuizAttempts.length!==1)throw Error('Reenvio duplicou pontuação.');
    await ev('[...document.querySelectorAll(".quiz-result-hero button")].find(b=>b.textContent==="Ver ranking").click()');
    if(!await ev('document.querySelector(".quiz-rank-name strong").textContent==="Baleia fixture"&&document.querySelector(".quiz-rank-score strong").textContent==="70/100"&&document.querySelector(".quiz-rank-time strong").textContent!=="—"'))throw Error('Ranking visual incorreto.');
-   await ev('quizStart()');await ev('[...document.querySelectorAll("[data-quiz-answer]")].find(b=>b.dataset.quizAnswer==="0").click();document.querySelector(".quiz-next").click();quizState.round.deadline=performance.now()+100');
+   await ev('quizStart()');await ev('quizCheck(quizState.round.questions[0].correct);document.querySelector(".quiz-next").click();quizState.round.deadline=performance.now()+100');
    if(!await waitWindow(()=>ev('quizState.round.completed&&quizState.round.revealed&&quizState.round.expired&&quizState.round.result.elapsedMs===600000&&quizState.round.result.score===10&&quizState.round.answers.filter(a=>a.choice===null).length===9')))throw Error('Expiração global não finalizou as questões restantes.');
    if(!await ev('document.querySelector(".quiz-result-hero").textContent.includes("Tempo da rodada esgotado")&&document.querySelector(".quiz-result-hero").textContent.includes("10:00.000")&&document.querySelectorAll(".quiz-review-item.blank").length===9&&[...document.querySelectorAll(".quiz-review-item.blank .quiz-review-answer.blank")].every(n=>n.textContent.includes("Sem resposta (tempo esgotado)"))'))throw Error('Resultado da expiração inválido.');
    await ev('quizSetView("ranking")');
@@ -1194,7 +1194,7 @@ if(ownsInstance)app.whenReady().then(async()=>{
    await ev('[...document.querySelectorAll(".modal-footer button")].find(b=>b.textContent==="Zerar ranking").click()');
    if(!await waitWindow(()=>store.data.learningQuizAttempts.length===0))throw Error('Reset não removeu ranking.');
    if(!store.data.learningProjects.length)throw Error('Reset afetou algoritmos salvos.');
-   console.log('Questões: confetes neutros por resposta, revelação animada da pontuação, resumo final, revisão, tempo e ranking validados.');
+   console.log('Questões: feedback imediato sem confetes por resposta, revelação animada da pontuação, resumo final, revisão, tempo e ranking validados.');
    console.log('Aprendizado: projeto salvo, blocos, código JS/Python, fluxograma, execução e aprendizado de pesos validados.');quitting=true;app.quit();return;
   }
   if(process.argv.includes('--smoke-access-vault')){

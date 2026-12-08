@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9] — Preview
+
+- Amplia o banco de questões de 72 para 144, com alternativas equilibradas, distratores plausíveis e embaralhamento.
+- Mostra acertos, erros e explicações imediatamente, sem confetes durante as perguntas.
+- Compacta o resultado e a revisão das respostas, mantendo a revelação final, cronômetro e ranking.
+- Inclui testes de regressão do quiz e da distribuição das alternativas.
+
 ## [0.1.8] — Preview
 
 - Redesenha a visão simples: navegação de sessões, projetos recentes, descrições da conversa, chat com mais legibilidade e compositor compacto.

@@ -2,12 +2,12 @@
 
 Estúdio de engenharia de software com agentes de IA, código aberto e licença MIT.
 
-## Novidades da v0.1.8
+## Novidades da v0.1.9
 
-- Nova visão simples centrada nas conversas: projetos, sessões com descrições, conteúdo mais legível e navegação compacta.
-- Menu de ferramentas do chat, com controles de modelo e autorização sempre disponíveis.
-- Resumo contextual da conversa no painel lateral, além de Arquivos, Atividade e Git.
-- Mantém as correções da v0.1.7 para a entrega web automática.
+- Amplia o banco de questões de 72 para 144, com alternativas equilibradas, distratores plausíveis e embaralhamento.
+- Mostra acertos, erros e explicações imediatamente, sem confetes durante as perguntas.
+- Compacta o resultado e a revisão das respostas, mantendo a revelação final, cronômetro e ranking.
+- Inclui testes de regressão do quiz e da distribuição das alternativas.
 
 ## Downloads
 

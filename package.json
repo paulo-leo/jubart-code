@@ -1,6 +1,6 @@
 {
   "name": "jubart-code",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Estúdio de engenharia de software com agentes de IA e infraestrutura Jubart.",
   "main": "src/main.cjs",
   "author": "Paulo Leonardo Da S. Cassimiro",
