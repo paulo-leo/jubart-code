@@ -791,6 +791,27 @@ if(ownsInstance)app.whenReady().then(async()=>{
    console.log('Projetos: atividade registrada e último acesso ordenam a listagem.');
    console.log('Página inicial: catálogo de todos os projetos na abertura, logo clicável em qualquer tela e ações de criação/abertura validadas.');quitting=true;app.quit();return;
   }
+  if(process.argv.includes('--smoke-simple-workspace')){
+   const ev=code=>win.webContents.executeJavaScript(code),t=store.thread('fixture-thread');store.data.settings.simpleView=true;
+   t.title='Revisar a experiência do projeto';t.titleEdited=true;
+   t.messages=[{id:'simple-user',role:'user',text:'Revise a interface da aplicação e sugira melhorias de acessibilidade.',at:new Date().toISOString()},{id:'simple-answer',role:'assistant',agent:'Design',provider:'Fixture',durationMs:5300,at:new Date().toISOString(),text:'A interface está organizada, mas há oportunidades para melhorar a clareza.\n\n### Recomendações\n\n- Simplificar a navegação e manter ações relacionadas próximas.\n- Priorizar a leitura do conteúdo e a hierarquia visual.\n- Conferir contraste e navegação por teclado.\n\n| Área | Melhoria |\n| --- | --- |\n| Navegação | Separar páginas e sessões |\n| Formulários | Rótulos claros e validação |\n\nA próxima etapa é aplicar as melhorias solicitadas.'}];
+   await store.save();update();await ev('projectOpenThread("fixture-thread")');
+   if(!await waitWindow(()=>ev('document.querySelector(".app").classList.contains("simple-view")&&!!document.querySelector(".simple-tools-trigger")&&!!document.querySelector(".sidebar-thread-meta")')))throw Error('Nova visão simples não carregou.');
+   if(!await ev('document.querySelector(".sidebar-project-list").compareDocumentPosition(document.querySelector(".sidebar-chat-heading"))&Node.DOCUMENT_POSITION_FOLLOWING'))throw Error('Projetos não aparecem antes das conversas.');
+   if(!await ev('document.querySelector(".sidebar-thread-meta").textContent.includes("interface")'))throw Error('Descrição da conversa não exibida.');
+   await ev('document.querySelector(".simple-tools-trigger").click()');if(!await ev('!document.querySelector(".simple-tools-panel").hidden&&document.querySelectorAll(".simple-tools-panel button").length>=10'))throw Error('Ferramentas não estão acessíveis no menu.');
+   await ev('document.querySelector(".simple-tools-panel button:not(:disabled)").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');if(!await ev('document.querySelector(".simple-tools-panel").hidden'))throw Error('Menu não fecha por teclado.');
+   if(!await ev('!!document.querySelector(".composer-toolbar .agent-mode-trigger")&&!!document.querySelector(".composer-toolbar .send-btn")'))throw Error('Controles principais ausentes.');
+   if(process.argv.includes('--smoke-simple-screenshot')){await new Promise(r=>setTimeout(r,350));const out=path.join(os.tmpdir(),'jubart-simple-workspace.png');await fs.writeFile(out,(await win.webContents.capturePage()).toPNG());console.log('Captura: '+out);}
+   await ev('chatInspectorOpen=true;chatInspectorTab="files";render()');
+   if(!await waitWindow(()=>ev('!!document.querySelector(".chat-inspector [data-inspector-tab=git]")')))throw Error('Painel do projeto não permaneceu acessível.');
+   if(process.argv.includes('--smoke-simple-screenshot')){await new Promise(r=>setTimeout(r,350));const out=path.join(os.tmpdir(),'jubart-simple-inspector.png');await fs.writeFile(out,(await win.webContents.capturePage()).toPNG());console.log('Captura: '+out);}
+   await ev('document.querySelector("[data-inspector-tab=context]").click()');if(!await waitWindow(()=>ev('document.querySelector(".simple-session-summary")?.textContent.includes("Revise a interface")')))throw Error('Resumo da conversa não exibido.');
+   win.setSize(1040,760);await new Promise(r=>setTimeout(r,300));
+   if(!await ev('(()=>{const c=document.querySelector(".composer"),r=c?.getBoundingClientRect(),pane=document.querySelector(".chat-pane")?.getBoundingClientRect();return !!r&&r.width>0&&r.left>=pane.left-1&&r.right<=pane.right+1&&!!document.querySelector(".composer-toolbar .send-btn");})()'))throw Error('Compositor ultrapassa a área em janela compacta.');
+   await ev('document.querySelector(".header-simple-view-switch").click()');if(!await waitWindow(()=>ev('!document.querySelector(".app").classList.contains("simple-view")&&!document.querySelector(".simple-tools-trigger")')))throw Error('Modo completo não restaurado.');
+   console.log('Visão simples: descrições, projetos, navegação, compositor compacto, ferramentas acessíveis, painel lateral e retorno ao modo completo validados.');quitting=true;app.quit();return;
+  }
   if(process.argv.includes('--smoke-simple-view')){
    const defaults=require('./core/store.cjs').initial().settings;if(defaults.simpleView!==true||defaults.conversationScope!=='all')throw Error('Visão simples não é padrão.');
    const t=store.thread('fixture-thread'),other=await projects.createProject(app.getPath('userData'),'Segundo projeto');store.data.projects.push(other);store.data.threads.push({id:'fixture-cross',projectId:other.id,title:'Conversa de outro projeto',context:[],messages:[],createdAt:new Date().toISOString()});await store.save();update();

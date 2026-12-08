@@ -1,0 +1,94 @@
+
+/* Jubart's lightweight workspace — own marine-inspired identity, not a copy of another IDE. */
+.simple-view .sidebar-simple{padding:11px 10px;gap:13px;background:var(--side)}
+.simple-view .simple-new-conversation{border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line));background:color-mix(in srgb,var(--accent) 9%,var(--side));color:var(--accent);height:34px;min-height:34px;justify-content:flex-start;padding-inline:12px;font-weight:600;border-radius:8px}
+.simple-view .simple-new-conversation:hover{background:var(--accent-bg);border-color:var(--accent)}
+.simple-view .sidebar-simple .sidebar-nav{gap:2px}
+.simple-view .sidebar-simple .nav-btn{min-height:30px;border:0;border-radius:7px;box-shadow:none;font-size:12px;gap:9px;padding:5px 9px}
+.simple-view .sidebar-simple .nav-btn.active{background:color-mix(in srgb,var(--accent) 11%,var(--side));color:var(--text)}
+.simple-view .sidebar-simple .nav-btn.active .ui-icon{color:var(--accent)}
+.simple-view .sidebar-simple .nav-btn>.count,.simple-view .sidebar-simple .more-tools-count{border:0;background:transparent;color:var(--muted);padding-right:0}
+.simple-view .sidebar-simple .sidebar-project-list{border-top:0;border-bottom:1px solid var(--line);padding:1px 0 11px;margin:0 0 10px}
+.simple-view .sidebar-simple .sidebar-chat-heading,.simple-view .sidebar-simple .sidebar-project-heading{font-size:11px;letter-spacing:.035em;text-transform:none;color:var(--muted);min-height:25px}
+.simple-view .sidebar-simple .sidebar-project-fold{font-size:11px;letter-spacing:.035em;text-transform:none}
+.simple-view .sidebar-simple .project-row{padding:5px 7px;min-height:31px;border-radius:6px;background:transparent}
+.simple-view .sidebar-simple .project-row.active{background:var(--accent-bg)}
+.simple-view .sidebar-simple .project-row .project-avatar{height:23px;width:23px;min-width:23px}
+.simple-view .sidebar-simple .sidebar-scope-switch{font-size:10px;min-height:24px}
+.simple-view .sidebar-simple .sidebar-chat-search{margin:5px 0 6px;border-color:var(--line);background:var(--bg);border-radius:7px}
+.simple-view .sidebar-simple .sidebar-chat-list{gap:3px}
+.simple-view .sidebar-simple .sidebar-chat-list .thread-item{border-radius:7px;min-height:42px;box-shadow:none;position:relative}
+.simple-view .sidebar-simple .sidebar-chat-list .thread-item.active{background:color-mix(in srgb,var(--accent) 10%,var(--side));box-shadow:inset 2px 0 var(--accent)}
+.simple-view .sidebar-simple .thread-row{padding-block:6px;gap:8px}
+.simple-view .sidebar-simple .sidebar-thread-title{font-size:12px;font-weight:500;line-height:1.4}
+.simple-view .sidebar-simple .thread-item.active .sidebar-thread-title{font-weight:600}
+.simple-view .sidebar-simple .sidebar-thread-meta{font-size:10px;line-height:1.35;color:var(--muted);max-width:100%}
+.simple-view .sidebar-simple .sidebar-footer{gap:2px;border-top:1px solid var(--line);padding-top:6px}
+.simple-view .chat-conversation-dock{height:36px;flex-basis:36px;padding:2px 12px;background:var(--bg);gap:7px}
+.simple-view .chat-dock-tab{border-radius:5px 5px 0 0;border:0;border-bottom:2px solid transparent;height:30px}
+.simple-view .chat-dock-tab.selected{background:transparent;border-bottom-color:var(--accent)}
+.simple-view .chat-dock-open{height:27px}.simple-view .chat-dock-copy strong{font-size:12px;font-weight:500}
+.simple-view .chat-dock-switch{background:transparent;border-color:transparent;border-radius:6px}
+.simple-view .chat-dock-switch:hover{background:var(--surface);border-color:var(--line)}
+.simple-view .chat-column,.simple-view .composer-area{max-width:850px;padding-inline:clamp(14px,3.5vw,42px)}
+.simple-view .with-chat-inspector .chat-column,.simple-view .with-chat-inspector .composer-area{padding-inline:clamp(12px,2vw,26px)}
+.simple-view .chat-column{padding-top:24px}
+.simple-view .chat-pane .chat-ambient{opacity:calc(var(--atmosphere-strength,1)*.22)}
+.simple-view .message{margin-bottom:19px}
+.simple-view .message-user .user-bubble{max-width:min(92%,650px);border-radius:12px 12px 4px 12px;background:color-mix(in srgb,var(--surface2) 86%,var(--accent) 4%);border-color:transparent;padding:11px 14px 5px;font-size:13px;line-height:1.6}
+.simple-view .message-header{gap:6px;margin-bottom:7px;font-size:10px}
+.simple-view .message-header strong{font-size:11px;font-weight:600}
+.simple-view .message-header>.marine-avatar,.simple-view .message-header>img{width:18px;height:18px;max-width:18px;max-height:18px;flex-basis:18px}
+.simple-view .message-header .badge{border:0;background:transparent;padding:0 3px;color:var(--muted);font-size:10px}
+.simple-view .message-assistant:has(.chat-stage-receipt .state-complete) .chat-stage-receipt{display:none}
+.simple-view .message-assistant .markdown{font-size:14px;line-height:1.72}
+.simple-view .message-assistant .markdown h2{font-size:17px}.simple-view .message-assistant .markdown h3{font-size:15px}
+.simple-view .message-tools{gap:2px;margin-top:5px}
+.simple-view .message-tools .btn{min-height:24px;height:24px;padding:4px 6px;gap:4px;color:var(--muted)}
+.simple-view .message-tools .button-label{display:none}
+.simple-view .message-tools .btn svg{width:14px;height:14px}
+.simple-view .user-meta{justify-content:flex-end;font-size:10px;margin-top:3px}
+@media(hover:hover){.simple-view .message-tools,.simple-view .user-meta{opacity:.5;transition:opacity .15s}.simple-view .message:hover .message-tools,.simple-view .message:focus-within .message-tools,.simple-view .user-bubble:hover .user-meta,.simple-view .user-bubble:focus-within .user-meta{opacity:1}}
+.simple-view .composer{border-radius:12px;background:color-mix(in srgb,var(--surface) 85%,var(--bg));box-shadow:none}
+.simple-view .composer textarea#composer-input{min-height:64px;padding:11px 13px 4px;font-size:13px}
+.simple-view .composer-toolbar{gap:6px;padding:5px 8px 8px;min-width:0}
+.simple-view .composer-toolbar .icon-btn{height:28px;min-height:28px;width:28px;min-width:28px}
+.simple-view .composer-toolbar .agent-mode-trigger{background:transparent;border-color:var(--line);font-size:11px;max-width:155px}
+.simple-view .composer-toolbar .agent-mode-trigger.is-auto{background:var(--accent-bg);color:var(--accent)}
+.simple-view .composer-toolbar :is(select,.jubart-select){max-width:210px;min-width:90px;flex:0 1 auto}
+.simple-view .composer-toolbar .send-btn{width:31px;height:31px;min-height:31px;border-radius:10px}
+.simple-view .composer-note{margin-top:4px;font-size:10px;gap:7px;flex-wrap:wrap;align-items:center}
+.simple-view .composer-note>span:first-child{max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simple-view .composer-memory-label{gap:5px;min-width:0;font-size:10px}
+.simple-composer-menu{position:relative;flex:none}
+.simple-tools-panel{position:absolute;left:0;bottom:calc(100% + 8px);z-index:50;min-width:235px;max-width:min(305px,calc(100vw - 40px));max-height:min(440px,52vh);overflow:auto;padding:7px;border:1px solid var(--line-hover);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.simple-tools-panel[hidden]{display:none!important}
+.simple-tools-heading{font-size:10px;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.simple-view .composer-toolbar .simple-tools-action{display:flex;align-items:center;gap:8px;width:100%;height:auto;min-height:30px;padding:6px 7px;border-radius:6px;text-align:left;justify-content:flex-start;color:var(--text);font-size:11px;white-space:normal}
+.simple-tools-action:hover{background:var(--accent-bg);color:var(--accent)}.simple-tools-action .simple-tools-label{min-width:0;overflow-wrap:anywhere}.simple-view .composer-toolbar .simple-tools-action svg{width:14px;height:14px;color:var(--muted);flex:none}
+.simple-tools-trigger[aria-expanded=true]{background:var(--accent-bg);color:var(--accent)}
+.simple-view .welcome-hero{text-align:left;max-width:610px;padding:12px 0}
+.simple-view .welcome-hero .welcome-logo{margin:0 0 16px;width:64px;height:64px;min-height:64px}
+.simple-view .welcome-hero .welcome-logo img{width:49px;height:49px}
+.simple-view .welcome-head .eyebrow{font-size:9px;letter-spacing:.15em}
+.simple-view .welcome-head h1{font-size:clamp(25px,3vw,34px);line-height:1.15}
+.simple-view .welcome-head p{max-width:560px;font-size:13px;line-height:1.6}
+.simple-view .welcome-actions{display:flex;flex-direction:column;gap:7px;max-width:540px}
+.simple-view .welcome-actions button{min-height:45px;display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:9px 11px;border-radius:8px}
+.simple-view .welcome-actions button p,.simple-view .welcome-actions button small{font-size:11px;line-height:1.4}
+.simple-view .welcome-actions button>div{text-align:left}
+.simple-view .chat-inspector{border-left:1px solid var(--line);background:var(--side)}
+.simple-view .chat-inspector-tabs .chat-inspector-tab{border-radius:4px 4px 0 0;background:transparent}
+.simple-view .chat-inspector-tabs .chat-inspector-tab.selected{color:var(--accent);background:transparent}
+@media(max-width:1050px){.simple-view .composer-toolbar{gap:3px}.simple-view .composer-toolbar :is(select,.jubart-select){max-width:145px;min-width:65px}.simple-view .composer-note>span:first-child{max-width:100%}}
+@media(prefers-reduced-motion:reduce){.simple-view .message-tools,.simple-view .user-meta{transition:none}}
+
+.simple-view .sidebar-simple .sidebar-chat-list .thread-item.active:not(:hover):not(:focus-within) :is(.thread-rename,.thread-delete){opacity:0;pointer-events:none}
+.simple-view .sidebar-simple .sidebar-chat-list .thread-item.active:not(:hover):not(:focus-within) .thread-row{padding-right:5px}
+.simple-view .sidebar-simple .sidebar-chat-list .thread-item .thread-rename:focus-visible,.simple-view .sidebar-simple .sidebar-chat-list .thread-item .thread-delete:focus-visible{opacity:1;pointer-events:auto}
+.simple-view .simple-session-summary{display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.simple-session-summary-head{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--accent);min-width:0;flex-wrap:wrap}.simple-session-summary-head .ui-icon{width:13px;height:13px}.simple-session-summary-head strong{flex:1;min-width:0}
+.simple-session-title{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.simple-session-description{display:grid;gap:4px;min-width:0}.simple-session-description p{font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.simple-session-description small{font-size:10px}.simple-session-tools{display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px}
+
+.simple-view .simple-all-projects{justify-content:flex-start;font-size:11px;color:var(--muted);margin-top:3px}

@@ -39,7 +39,7 @@ Se você gosta da ideia, experimente, compartilhe feedback, abra uma [Issue](htt
 
 ## Estado do projeto
 
-Versão **0.1.7 — Preview**. O projeto está em desenvolvimento ativo, com instalação a partir do código-fonte. A distribuição é automatizada pelo GitHub Actions para Linux, Windows e macOS. Consulte [Releases](https://github.com/paulo-leo/jubart-code/releases) para baixar os instaladores assim que uma rodada de compilação e validação for concluída. A validação completa em sistemas reais e as assinaturas reconhecidas ainda estão em evolução. Consulte o [CHANGELOG](CHANGELOG.md), os [avisos de terceiros](THIRD_PARTY_NOTICES.md) e a [documentação](docs/guide).
+Versão **0.1.8 — Preview**. O projeto está em desenvolvimento ativo, com instalação a partir do código-fonte. A distribuição é automatizada pelo GitHub Actions para Linux, Windows e macOS. Consulte [Releases](https://github.com/paulo-leo/jubart-code/releases) para baixar os instaladores assim que uma rodada de compilação e validação for concluída. A validação completa em sistemas reais e as assinaturas reconhecidas ainda estão em evolução. Consulte o [CHANGELOG](CHANGELOG.md), os [avisos de terceiros](THIRD_PARTY_NOTICES.md) e a [documentação](docs/guide).
 
 ## Baixar o aplicativo
 

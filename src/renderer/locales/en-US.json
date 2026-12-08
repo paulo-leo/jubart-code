@@ -4603,5 +4603,10 @@
   "Commit com IA": "Commit with AI",
   "Somente arquivos no stage entram no commit.": "Only staged files are included in the commit.",
   "Os agentes executam as ações locais autorizadas sem pedir confirmação a cada passo: leituras, criação de arquivos, edição de interface e documentação, diagnóstico e prévia. Quando você solicita a entrega do projeto, testes e build locais já declarados e inalterados também são executados. Novos scripts, instalação de dependências e operações fora do escopo mantêm revisão específica. Senhas são digitadas somente pelo usuário no terminal interativo, nunca no chat.": "Agents perform authorized local actions without asking for confirmation at every step: reads, file creation, interface and documentation editing, diagnostics and previews. When you request project delivery, existing unchanged local tests and builds also run. New scripts, dependency installation and out-of-scope operations still require specific review. Passwords are entered only by the user in the interactive terminal, never in chat.",
-  "Automático: aplica alterações locais autorizadas, valida e abre a prévia. Pedidos explícitos de entrega executam também os testes e build já declarados e inalterados. Novos scripts, dependências e ações fora do escopo exigem revisão; senhas permanecem no terminal.": "Automatic: applies authorized local changes, validates and opens the preview. Explicit delivery requests also run existing unchanged tests and builds. New scripts, dependencies and out-of-scope actions require review; passwords remain in the terminal."
+  "Automático: aplica alterações locais autorizadas, valida e abre a prévia. Pedidos explícitos de entrega executam também os testes e build já declarados e inalterados. Novos scripts, dependências e ações fora do escopo exigem revisão; senhas permanecem no terminal.": "Automatic: applies authorized local changes, validates and opens the preview. Explicit delivery requests also run existing unchanged tests and builds. New scripts, dependencies and out-of-scope actions require review; passwords remain in the terminal.",
+  "Adicionar contexto e ferramentas": "Add context and tools",
+  "Contexto e ferramentas": "Context and tools",
+  "Resumo da conversa": "Conversation summary",
+  "Último pedido": "Latest request",
+  "Última resposta": "Latest response"
 }

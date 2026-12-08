@@ -2,11 +2,12 @@
 
 Estúdio de engenharia de software com agentes de IA, código aberto e licença MIT.
 
-## Novidades da v0.1.7
+## Novidades da v0.1.8
 
-- Edite e execute o projeto web na mesma conversa: testes, build e prévia HTTP com link verificado.
-- Modo automático local reutiliza os planos de teste e build preexistentes explicitamente solicitados, sem confirmação redundante.
-- Status corretos de falha, cancelamento e revisão; novas tarefas fora do escopo preservam as confirmações necessárias.
+- Nova visão simples centrada nas conversas: projetos, sessões com descrições, conteúdo mais legível e navegação compacta.
+- Menu de ferramentas do chat, com controles de modelo e autorização sempre disponíveis.
+- Resumo contextual da conversa no painel lateral, além de Arquivos, Atividade e Git.
+- Mantém as correções da v0.1.7 para a entrega web automática.
 
 ## Downloads
 

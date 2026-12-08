@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8] — Preview
+
+- Redesenha a visão simples: navegação de sessões, projetos recentes, descrições da conversa, chat com mais legibilidade e compositor compacto.
+- Organiza ferramentas secundárias em menu acessível por teclado e acrescenta resumo da conversa no painel Contexto.
+- Mantém a visão completa, os temas, os controles de autorização, os agentes e o painel Git.
+
 ## [0.1.7] — Preview
 
 - Entrega web automática na mesma execução quando o usuário pede edição e execução: testes e build preexistentes, verificações HTTP e link final.

@@ -52,3 +52,8 @@ Na guia **Git** do espaço do projeto, consulte a branch, os arquivos modificado
 ### Entrega automática de uma edição web
 
 Ao pedir explicitamente uma alteração e a execução do resultado na mesma mensagem, o modo automático local habilitado aplica os arquivos autorizados e conduz os testes e o build já declarados pelo projeto à prévia HTTP. Os planos são registrados antes da edição, novamente conferidos antes de executar e não criam uma autorização permanente. O link aparece após verificação do resultado. Caso nenhum teste exista, ele aparece como não executado. Novos scripts, novos downloads de dependências e operações fora desse fluxo mantêm suas confirmações específicas. Em caso de erro ou cancelamento, a entrega não é apresentada como concluída. O modo de confirmação mantém sua revisão.
+
+
+### Visão simples
+
+A visão simples prioriza a conversa: projetos recentes acima das sessões, busca, filtros, descrições das últimas mensagens e estado dos agentes. O botão + do compositor reúne anexos, MCP, Skills, contexto, terminal, memória, comandos e ferramentas visuais. Os controles de modelo, autorização, envio e voz continuam visíveis. O painel Contexto apresenta o resumo da conversa, enquanto Arquivos, Atividade e Git continuam disponíveis. O switch do rodapé restaura a visão completa sem alterar o histórico ou a execução dos agentes.

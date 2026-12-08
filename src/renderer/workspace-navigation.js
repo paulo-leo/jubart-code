@@ -322,6 +322,7 @@ function chatInspector(p){
  }
  const head=append(el('div','chat-inspector-head'),append(el('div','chat-inspector-project'),projectAvatar(p),append(el('div'),el('strong','truncate',p.name),el('small','muted',wsText('Espaço do projeto')))),iconButton('close',wsText('Ocultar painel do projeto'),()=>{chatInspectorOpen=false;render();}));
  const content=chatInspectorTab==='files'?chatFiles(p):chatInspectorTab==='activity'?chatActivity(p):chatInspectorTab==='git'?gitInspectorPanel(p):contextPane({embedded:true});
+ if(simpleViewEnabled()&&chatInspectorTab==='context'&&thread())content.prepend(simpleSessionSummary(thread(),p));
  box.id='chat-project-inspector';return append(box,head,tabs,content);
 }
 function chatActionFailed(m){return !m.pending&&(m.error===true||/Solicitação de ação inválida; nenhuma ação inválida foi executada\./i.test(m.text||''));}
